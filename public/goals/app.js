@@ -95,7 +95,7 @@ async function loadState() {
 function applyIconSet(gender) {
   const f = gender === 'female';
   const set = (id, href) => { const el = document.getElementById(id); if (el && el.getAttribute('href') !== href) el.setAttribute('href', href); };
-  set('mf', f ? 'manifest-f.webmanifest' : 'manifest.webmanifest');
+  set('mf', f ? 'manifest.php?g=f' : 'manifest.php');
   set('ati', f ? 'icons/f/apple-touch-icon.png' : 'icons/apple-touch-icon.png');
   set('fav', f ? 'icons/f/icon-192.png' : 'icons/icon-192.png');
   $$('img.logo').forEach((i) => { i.src = f ? 'icons/f/icon-192.png' : 'icons/icon-192.png'; });

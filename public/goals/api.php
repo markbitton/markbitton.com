@@ -137,7 +137,8 @@ try {
         $name = str_in($in, 'name', 40) ?: $username;
         $tz = gt_valid_tz($in['tz'] ?? '') ? $in['tz'] : GT_DEFAULT_TZ;
         $gender = in_array($in['gender'] ?? '', ['male', 'female'], true) ? $in['gender'] : '';
-        gt_rate_note(); // count sign-ups too, so codes can't be used to mass-create accounts
+        // Cap new accounts so a leaked code can't be used to mass-create them (failed logins are counted separately).
+        if ((int)gt_val('SELECT COUNT(*) FROM users WHERE created_at > ?', [date('c', time() - 3600)]) >= 20) gt_fail('Lots of people are signing up right now. Try again in an hour.', 429);
         gt_exec('INSERT INTO users (username, name, hash, tz, gender, created_at) VALUES (?, ?, ?, ?, ?, ?)', [$username, $name, password_hash($pw, PASSWORD_DEFAULT), $tz, $gender, date('c')]);
         $uid = (int)db()->lastInsertId();
         $keys = array_values(array_intersect((array)($in['heroes'] ?? []), array_keys(gt_hero_catalog())));
