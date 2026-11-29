@@ -58,6 +58,7 @@ function db() {
 
 function gt_schema(PDO $pdo) {
     $ver = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
+    if ($ver === 1) gt_migrate_2($pdo);
     if ($ver >= 1) return;
     $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec("
@@ -182,7 +183,17 @@ function gt_schema(PDO $pdo) {
     CREATE TABLE IF NOT EXISTS attempts (ip TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
     ");
-    $pdo->exec('PRAGMA user_version = 1');
+    $pdo->exec('PRAGMA user_version = 2');
+}
+
+// v2: custom art for Bond (suit, car, pistol; no martini) and a Christus statue for Jesus.
+function gt_migrate_2(PDO $pdo) {
+    $cat = gt_hero_catalog();
+    $pdo->prepare("UPDATE heroes SET emoji = ? WHERE preset = 'bond' AND emoji = '🍸'")->execute([$cat['bond']['emoji']]);
+    $pdo->prepare("UPDATE heroes SET tagline = ? WHERE preset = 'bond' AND tagline = 'Shaken, not stirred.'")->execute([$cat['bond']['tagline']]);
+    $pdo->prepare("UPDATE heroes SET ranks = ? WHERE preset = 'bond' AND ranks LIKE '%Shaken Not Stirred%'")->execute([json_encode($cat['bond']['ranks'])]);
+    $pdo->prepare("UPDATE heroes SET emoji = ? WHERE preset = 'jesus' AND emoji = '✝️'")->execute([$cat['jesus']['emoji']]);
+    $pdo->exec('PRAGMA user_version = 2');
 }
 
 function gt_meta($k, $v = null) {

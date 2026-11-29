@@ -13,10 +13,10 @@ function gt_hero_catalog() {
             'mix' => ['Physical' => 60, 'Mental' => 25, 'Emotional' => 15],
         ],
         'bond' => [
-            'name' => 'James Bond', 'meter' => '007 Meter', 'emoji' => '🍸', 'icon' => 'tux',
+            'name' => 'James Bond', 'meter' => '007 Meter', 'emoji' => 'svg:agent', 'icon' => 'tux',
             'color' => '#9aa7b8', 'color2' => '#141a24',
-            'tagline' => 'Shaken, not stirred.',
-            'ranks' => ['Recruit', 'Field Agent', 'Q-Branch Regular', 'Double-O Candidate', 'Licence to Kill', 'Casino Royale', 'Shaken Not Stirred', '007'],
+            'tagline' => 'The name\'s Bond. James Bond.',
+            'ranks' => ['Recruit', 'Field Agent', 'Q-Branch Regular', 'Double-O Candidate', 'Licence to Kill', 'Bespoke Tailored', 'Aston Martin Driver', '007'],
             'mix' => ['Physical' => 30, 'Mental' => 30, 'Sexual' => 20, 'Financial' => 20],
         ],
         'santa' => [
@@ -27,7 +27,7 @@ function gt_hero_catalog() {
             'mix' => ['Emotional' => 60, 'Spiritual' => 20, 'Financial' => 20],
         ],
         'jesus' => [
-            'name' => 'Jesus', 'meter' => 'Jesus Meter', 'emoji' => '✝️', 'icon' => 'dove',
+            'name' => 'Jesus', 'meter' => 'Jesus Meter', 'emoji' => 'svg:christus', 'icon' => 'dove',
             'color' => '#f2c94c', 'color2' => '#3b4a7a',
             'tagline' => 'Love one another.',
             'ranks' => ['Seeker', 'Listener', 'Disciple', 'Fisher of Men', 'Servant', 'Shepherd', 'Salt of the Earth', 'Light of the World'],

@@ -118,6 +118,53 @@ function fmtHM(hm) {
 function heroProgress(h) { return clamp((h.xp - h.floor) / Math.max(1, h.next - h.floor), 0, 1); }
 function heroVars(h) { return `--c1:${esc(h.color)};--c2:${esc(h.color2)}`; }
 
+
+// ---------- Custom hero art (for heroes with no good emoji) ----------
+const ART = {
+  christus: `<svg viewBox="0 0 64 64" class="hi" aria-hidden="true"><defs>
+    <radialGradient id="hgl" cx=".5" cy=".3" r=".55"><stop offset="0" stop-color="#fff6d6" stop-opacity=".9"/><stop offset="1" stop-color="#fff6d6" stop-opacity="0"/></radialGradient>
+    <linearGradient id="hmb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#e9e6df"/><stop offset="1" stop-color="#b9b4aa"/></linearGradient></defs>
+    <circle cx="32" cy="22" r="22" fill="url(#hgl)"/>
+    <path d="M32 6.2c2.9 0 5 2.3 5 5.3 0 2.2-1.1 4-2.7 4.8l-.1 1.6h-4.4l-.1-1.6c-1.6-.8-2.7-2.6-2.7-4.8 0-3 2.1-5.3 5-5.3z" fill="url(#hmb)"/>
+    <path d="M28.2 9.2c1-2.4 6.6-2.4 7.6 0 .3 1.9-.4 3.9-1 5.3l-.3-3.4c-1.4-.8-3.6-.8-5 0l-.3 3.4c-.6-1.4-1.3-3.4-1-5.3z" fill="#cfc9bd"/>
+    <path d="M25.6 18.6c3.9-1.5 8.9-1.5 12.8 0l2.2 4.3 9.6 10.4c.6.6.3 1.7-.6 1.9l-1.8.4-9-7.1 1.6 21.3c-5.6 1.6-11.2 1.6-16.8 0L25.2 28.5l-9 7.1-1.8-.4c-.9-.2-1.2-1.3-.6-1.9l9.6-10.4z" fill="url(#hmb)"/>
+    <path d="M27 21c3 4 7 8 12.5 9.5l-.4 6c-5-2-9.6-6.6-12.4-11.4z" fill="#d9d4ca"/>
+    <path d="M29 36.5l.5 13M34.6 36l-.2 13.8M31.8 31l.1 18.6" stroke="#bdb7ab" stroke-width=".8" fill="none"/>
+    <circle cx="14.7" cy="35.6" r="1.6" fill="#f3f0ea"/><circle cx="49.3" cy="35.6" r="1.6" fill="#f3f0ea"/>
+    <path d="M22 50.6h20l1.6 4H20.4z" fill="#d6d1c6"/><path d="M18 54.6h28v5.4H18z" fill="#a8a296"/><path d="M18 54.6h28v1.4H18z" fill="#c7c1b5"/></svg>`,
+  tux: `<svg viewBox="0 0 64 64" class="hi" aria-hidden="true"><defs><linearGradient id="htx" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4150"/><stop offset="1" stop-color="#0d1016"/></linearGradient></defs>
+    <path d="M6 60l3-30c.6-5 3.6-8 8.4-9.6L25 18h14l7.6 2.4C51.4 22 54.4 25 55 30l3 30z" fill="url(#htx)"/>
+    <path d="M25 18h14l-7 30z" fill="#f4f6fa"/><path d="M32 30.5v18" stroke="#c9ced8" stroke-width=".6"/>
+    <circle cx="32" cy="34" r=".9" fill="#1a1d24"/><circle cx="32" cy="39" r=".9" fill="#1a1d24"/><circle cx="32" cy="44" r=".9" fill="#1a1d24"/>
+    <path d="M25 18l7 30-9.5-21 3-2.4-3-3.4z" fill="#232833"/><path d="M39 18l-7 30 9.5-21-3-2.4 3-3.4z" fill="#232833"/>
+    <path d="M24.6 20.4l7.4 1.8 7.4-1.8v5.2L32 23.8l-7.4 1.8z" fill="#0b0d12"/><rect x="30.3" y="21.6" width="3.4" height="2.8" rx="1" fill="#1d212b"/>
+    <path d="M44 31h6" stroke="#f4f6fa" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  pistol: `<svg viewBox="0 0 64 64" class="hi" aria-hidden="true"><defs><linearGradient id="hps" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8edf4"/><stop offset=".5" stop-color="#9aa4b3"/><stop offset="1" stop-color="#5b6473"/></linearGradient></defs>
+    <path d="M6 22.5c0-1.4 1.1-2.5 2.5-2.5H54c1.7 0 3 1.3 3 3v6.5H6z" fill="url(#hps)"/>
+    <path d="M10 22.6h40M10 25h40" stroke="#5b6473" stroke-width=".5" opacity=".7"/>
+    <path d="M3 23.4h3.4v4.6H3z" fill="#7b8494"/>
+    <path d="M38 29.5h17l-2.2 4.2c-.3.6-.9.9-1.6.9h-2.6l-4.3 21.5c-.2 1-1.1 1.6-2.1 1.6h-7.8c-1.3 0-2.2-1.2-1.9-2.5L37 34z" fill="#1d1f24"/>
+    <path d="M40.5 38l2.4-.4M40 41.5l2.4-.4M39.5 45l2.4-.4M39 48.5l2.4-.4" stroke="#3b3f48" stroke-width="1"/>
+    <path d="M27 29.5h11l-1 5.2c-3.4 3.6-8.4 3.6-10.6.2z" fill="none" stroke="#9aa4b3" stroke-width="2"/>
+    <path d="M32.2 30v4.2" stroke="#e8edf4" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  car: `<svg viewBox="0 0 64 64" class="hi" aria-hidden="true"><defs><linearGradient id="hcr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef1f5"/><stop offset=".5" stop-color="#a3acb7"/><stop offset="1" stop-color="#555d68"/></linearGradient></defs>
+    <path d="M2 41.4c0-3.4 1.6-4.8 4.3-5.3l8.2-1.5 8-6.7c1.2-1 2.6-1.5 4.1-1.5h6.6c1.6 0 3 .7 4 1.9l4.6 5.4 14 2.1c2.6.4 4.2 2.3 4.2 4.7v2.2c0 .9-.7 1.6-1.6 1.6H3.6c-.9 0-1.6-.7-1.6-1.6z" fill="url(#hcr)"/>
+    <path d="M17.2 34.3l6.2-5.3c.8-.7 1.8-1 2.8-1h4.3l.6 6.1z" fill="#1b2633"/><path d="M33.4 28h3.4c1.2 0 2.3.5 3 1.5l3.5 4.4-9.4.2z" fill="#1b2633"/>
+    <path d="M4 39.2h56M44 36.2c4 .1 8 .5 12 1.1" stroke="#ffffff" stroke-width=".6" opacity=".55" fill="none"/>
+    <path d="M58.6 37.6h2.4" stroke="#ffd66b" stroke-width="1.8" stroke-linecap="round"/><path d="M2.6 38.4h2" stroke="#ff4f4f" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="14.5" cy="44.2" r="6" fill="#111"/><circle cx="14.5" cy="44.2" r="3.4" fill="#c9ced6"/><circle cx="14.5" cy="44.2" r="1.1" fill="#555"/>
+    <circle cx="50" cy="44.2" r="6" fill="#111"/><circle cx="50" cy="44.2" r="3.4" fill="#c9ced6"/><circle cx="50" cy="44.2" r="1.1" fill="#555"/></svg>`,
+};
+// An icon value of "svg:agent" cycles through the suit, the car and the pistol.
+const ART_SETS = { christus: ['christus'], agent: ['tux', 'car', 'pistol'], tux: ['tux'], car: ['car'], pistol: ['pistol'] };
+function icon(v) {
+  const m = /^svg:([a-z]+)$/.exec(v || '');
+  if (!m || !ART_SETS[m[1]]) return esc(v);
+  const set = ART_SETS[m[1]];
+  if (set.length === 1) return ART[set[0]];
+  return `<span class="hi-cycle n${set.length}">${set.map((k, i) => `<span style="animation-delay:${i * 3}s">${ART[k]}</span>`).join('')}</span>`;
+}
+
 // ---------- Routing ----------
 function route() {
   const p = (location.hash || '#/').slice(1).split('/').filter(Boolean);
@@ -193,7 +240,7 @@ function animateRings(root = document) {
 function heroCard(h) {
   const top = h.top_category ? cat(h.top_category) : null;
   return `<a class="hero" href="#/hero/${h.id}" style="${heroVars(h)}">
-    <div class="ring">${ringSvg(h, 'c')}<div class="mid"><div class="emoji">${esc(h.emoji)}</div><div class="lvl">LV <b>${h.level}</b></div></div></div>
+    <div class="ring">${ringSvg(h, 'c')}<div class="mid"><div class="emoji">${icon(h.emoji)}</div><div class="lvl">LV <b>${h.level}</b></div></div></div>
     <div class="meter-name">${esc(h.meter || h.name)}</div>
     <div class="rank">${esc(h.rank.now)}</div>
     <div class="power"><div class="power-label"><span>Power</span><span>${Math.round(h.charge * 100)}%</span></div><div class="bar thin"><i style="width:0" data-w="${Math.round(h.charge * 100)}%"></i></div></div>
@@ -369,7 +416,7 @@ function ciStep(step, extra = {}) {
       inner = `<div class="center fade-in"><div class="xp-burst">+${r.xp} XP</div>
         ${r.bonus ? `<div class="chip" style="margin-top:10px">🔥 ${r.bonus}% streak bonus</div>` : ''}
         <div class="say" style="margin-top:18px">${esc(pick(SAY.yes))}</div>
-        <div class="mini-meters">${fed.map((h) => `<div class="mini-meter" style="${heroVars(h)}"><div class="row between"><span>${esc(h.emoji)} ${esc(h.meter || h.name)}</span><span class="muted">LV ${h.level}</span></div><div class="bar"><i style="width:0" data-w="${Math.round(heroProgress(h) * 100)}%"></i></div></div>`).join('')}</div></div>`;
+        <div class="mini-meters">${fed.map((h) => `<div class="mini-meter" style="${heroVars(h)}"><div class="row between"><span>${icon(h.emoji)} ${esc(h.meter || h.name)}</span><span class="muted">LV ${h.level}</span></div><div class="bar"><i style="width:0" data-w="${Math.round(heroProgress(h) * 100)}%"></i></div></div>`).join('')}</div></div>`;
     } else if (r.answer === 'now') {
       inner = `<div class="center fade-in"><div class="big-emoji">🚀</div><div class="say">${esc(pick(SAY.now))}</div>
         <button class="btn good block" style="margin-top:24px" data-act="ci-done-now">✅ Done! I did it</button></div>`;
@@ -425,7 +472,7 @@ function runLevelQueue() {
   const el = document.createElement('div');
   el.className = 'levelup';
   el.style.cssText = heroVars(h);
-  el.innerHTML = `<div class="rays"></div><div class="inner"><div class="e">${esc(h.emoji)}</div><div class="lu">Level ${h.level}!</div>
+  el.innerHTML = `<div class="rays"></div><div class="inner"><div class="e">${icon(h.emoji)}</div><div class="lu">Level ${h.level}!</div>
     <div class="who">${esc(h.meter || h.name)} leveled up</div>
     ${newRank ? `<div class="newrank">New rank unlocked: ${esc(h.rank.now)}</div>` : `<div class="newrank">${esc(h.rank.now)}</div>`}
     <div class="tap">Tap to continue</div></div>`;
@@ -519,7 +566,7 @@ function renderHero(id) {
   app.innerHTML = `
     <div class="row between" style="margin-bottom:12px"><a class="icon-btn" href="#/heroes" style="text-decoration:none">‹</a><button class="btn sm" data-act="hero-edit" data-id="${h.id}">✏️ Customize</button></div>
     <div class="hero hero-big" style="${heroVars(h)}">
-      <div class="ring">${ringSvg(h, 'b')}<div class="mid"><div class="emoji">${esc(h.emoji)}</div><div class="lvl">LEVEL <b>${h.level}</b></div></div></div>
+      <div class="ring">${ringSvg(h, 'b')}<div class="mid"><div class="emoji">${icon(h.emoji)}</div><div class="lvl">LEVEL <b>${h.level}</b></div></div></div>
       <div class="meter-name">${esc(h.meter || h.name)}</div>
       <div class="rank" style="font-size:15px">${esc(h.rank.now)}</div>
       ${h.tagline ? `<div class="tagline">“${esc(h.tagline)}”</div>` : ''}
@@ -545,7 +592,7 @@ function renderHero(id) {
 function gallerySheet(selectMode = false, selected = []) {
   const have = new Set(S ? S.heroes.map((h) => h.preset).filter(Boolean) : []);
   const items = Object.entries(CATALOG).map(([k, h]) => `<button class="gal ${have.has(k) && !selectMode ? 'have' : ''} ${selected.includes(k) ? 'on' : ''}" style="--c1:${esc(h.color)};--c2:${esc(h.color2)}" data-act="${selectMode ? 'gal-toggle' : 'gal-add'}" data-k="${k}" ${have.has(k) && !selectMode ? 'disabled' : ''}>
-      <div class="e">${esc(h.emoji)}</div><div class="n">${esc(h.name)}</div><div class="m">${esc(h.meter)}</div></button>`).join('');
+      <div class="e">${icon(h.emoji)}</div><div class="n">${esc(h.name)}</div><div class="m">${esc(h.meter)}</div></button>`).join('');
   return `<div class="gallery">${items}</div>`;
 }
 
@@ -558,8 +605,9 @@ function heroEditSheet(h) {
   }).join('');
   sheet(`<h2>${isNew ? 'Create a hero' : 'Customize hero'}</h2>
     <form data-form="hero" data-id="${h.id || ''}">
-      <div class="row"><label class="field" style="width:84px"><span>Icon</span><input type="text" name="emoji" value="${esc(h.emoji)}" maxlength="8" style="text-align:center;font-size:24px"></label>
+      <div class="row"><label class="field" style="width:84px"><span>Icon</span><input type="text" name="emoji" value="${esc(h.emoji)}" maxlength="16" style="text-align:center;font-size:24px"></label>
       <label class="field grow"><span>Hero name</span><input type="text" name="name" value="${esc(h.name)}" required maxlength="40" placeholder="e.g. Rocky Balboa"></label></div>
+      <div class="row wrap" style="gap:6px;margin:-4px 0 14px"><span class="small muted">Or use custom art:</span>${['svg:christus', 'svg:agent', 'svg:tux', 'svg:car', 'svg:pistol'].map((k) => `<button type="button" class="icon-btn art-pick" data-act="emoji" data-e="${k}">${icon(k)}</button>`).join('')}</div>
       <label class="field"><span>Meter name</span><input type="text" name="meter" value="${esc(h.meter)}" maxlength="40" placeholder="e.g. Eye of the Tiger Meter"></label>
       <label class="field"><span>Tagline</span><input type="text" name="tagline" value="${esc(h.tagline)}" maxlength="80" placeholder="e.g. Going the distance."></label>
       <div class="row"><label class="field"><span>Glow color</span><input type="color" name="color" value="${esc(h.color)}"></label><label class="field"><span>Dark color</span><input type="color" name="color2" value="${esc(h.color2)}"></label></div>
@@ -650,7 +698,7 @@ const EMOJIS = ['💪', '🧠', '💛', '🙏', '🔥', '💰', '🏃', '📚', 
 function catSheet(c) {
   const isNew = !c;
   c = c || { name: '', emoji: '⭐', color: '#38bdf8', reminder: { mode: 'times', times: ['19:00'] } };
-  const feeds = isNew ? '' : S.heroes.filter((h) => h.mix.some((m) => m.category_id === c.id)).map((h) => `${esc(h.emoji)} ${h.mix.find((m) => m.category_id === c.id).pct}%`).join(' · ');
+  const feeds = isNew ? '' : S.heroes.filter((h) => h.mix.some((m) => m.category_id === c.id)).map((h) => `${icon(h.emoji)} ${h.mix.find((m) => m.category_id === c.id).pct}%`).join(' · ');
   sheet(`<h2>${isNew ? 'New category' : 'Edit category'}</h2>
     <form data-form="cat" data-id="${c.id || ''}">
       <div class="row"><label class="field" style="width:84px"><span>Icon</span><input type="text" name="emoji" value="${esc(c.emoji)}" maxlength="8" style="text-align:center;font-size:24px"></label>
@@ -686,7 +734,7 @@ function renderProgress() {
   for (const c of S.categories) weekXp += c.week_xp;
   const catRows = activeCats().map((c) => {
     const p = clamp((c.xp - c.floor) / Math.max(1, c.next - c.floor), 0, 1);
-    const feeds = S.heroes.filter((h) => h.mix.some((m) => m.category_id === c.id)).map((h) => esc(h.emoji)).join(' ');
+    const feeds = S.heroes.filter((h) => h.mix.some((m) => m.category_id === c.id)).map((h) => icon(h.emoji)).join(' ');
     return `<div class="cat-meter" style="--c1:${esc(c.color)};--c2:${esc(c.color)}"><span class="e">${esc(c.emoji)}</span>
       <div><div class="row between"><b>${esc(c.name)}</b><span class="small muted">${c.xp.toLocaleString()} XP · +${c.week_xp} this week</span></div>
       <div class="bar" style="margin-top:6px"><i style="width:0" data-w="${Math.round(p * 100)}%"></i></div>
@@ -929,7 +977,7 @@ const ACTS = {
   'hero-edit': (el) => heroEditSheet(S.heroes.find((h) => h.id === +el.dataset.id)),
   'gal-add': async (el) => {
     closeSheet();
-    try { const r = await api('hero_add', { preset: el.dataset.k }); toast(`${CATALOG[el.dataset.k].emoji} ${CATALOG[el.dataset.k].name} joined your team`); location.hash = `#/hero/${r.id}`; } catch (e) { toast(e.message); }
+    try { const r = await api('hero_add', { preset: el.dataset.k }); toast(`${CATALOG[el.dataset.k].name} joined your team`); location.hash = `#/hero/${r.id}`; } catch (e) { toast(e.message); }
   },
   'gal-toggle': (el) => {
     const k = el.dataset.k;
