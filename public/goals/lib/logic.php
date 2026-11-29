@@ -163,6 +163,61 @@ function gt_complete($u, $gid, $source = 'app') {
     return ['xp' => $xp, 'bonus' => $bonus * 10, 'level_ups' => $ups];
 }
 
+function gt_is_later($g, DateTimeImmutable $now) {
+    return !empty($g['later_until']) && $g['later_until'] > $now->format('Y-m-d');
+}
+
+// Days this week (Mon-Sun) a day-based goal was fully done, out of the days it's on.
+function gt_week_tally($g, DateTimeImmutable $now) {
+    $start = $now->setISODate((int)$now->format('o'), (int)$now->format('W'), 1);
+    $target = max(1, (int)$g['target']);
+    $done = []; $slots = 0; $hit = 0;
+    foreach (gt_all('SELECT day, COUNT(*) n FROM completions WHERE goal_id = ? AND day >= ? GROUP BY day', [$g['id'], $start->format('Y-m-d')]) as $r) $done[$r['day']] = (int)$r['n'];
+    $days = [];
+    for ($i = 0; $i < 7; $i++) {
+        $d = $start->modify("+$i days");
+        $on = gt_scheduled_on($g, $d);
+        $k = $d->format('Y-m-d');
+        $ok = ($done[$k] ?? 0) >= $target;
+        if ($on) { $slots++; if ($ok) $hit++; }
+        $days[] = $on ? ($ok ? 1 : ($k <= $now->format('Y-m-d') ? 0 : -1)) : null; // 1 done, 0 missed/today, -1 ahead, null off
+    }
+    return ['hit' => $hit, 'slots' => $slots, 'days' => $days];
+}
+
+// Set how many times a goal was done on a given (past or current) day.
+function gt_set_day_count($u, $gid, $day, $count) {
+    $g = gt_goal($u['id'], $gid);
+    $now = gt_now($u);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$day)) gt_fail('Pick a day.');
+    $d = new DateTimeImmutable($day . ' 12:00', $now->getTimezone());
+    if ($d->format('Y-m-d') > $now->format('Y-m-d')) gt_fail("You can't log the future.");
+    if ($d < $now->modify('-120 days')) gt_fail('That day is too far back to change.');
+    $count = max(0, min(50, (int)$count));
+    $have = gt_all('SELECT id FROM completions WHERE goal_id = ? AND day = ? ORDER BY id DESC', [$g['id'], $d->format('Y-m-d')]);
+    $period = gt_period($g['cadence'], $d);
+    for ($i = count($have); $i < $count; $i++) {
+        gt_exec('INSERT INTO completions (user_id, goal_id, category_id, day, period, xp, created_at) VALUES (?,?,?,?,?,?,?)',
+            [$u['id'], $g['id'], $g['category_id'], $d->format('Y-m-d'), $period, (int)$g['points'], time()]);
+    }
+    foreach (array_slice($have, 0, max(0, count($have) - $count)) as $r) gt_exec('DELETE FROM completions WHERE id = ?', [$r['id']]);
+}
+
+function gt_goal_history($u, $gid, $days = 28) {
+    $g = gt_goal($u['id'], $gid);
+    $now = gt_now($u);
+    $from = $now->modify('-' . ($days - 1) . ' days')->format('Y-m-d');
+    $n = [];
+    foreach (gt_all('SELECT day, COUNT(*) c FROM completions WHERE goal_id = ? AND day >= ? GROUP BY day', [$g['id'], $from]) as $r) $n[$r['day']] = (int)$r['c'];
+    $out = [];
+    for ($i = $days - 1; $i >= 0; $i--) {
+        $d = $now->modify("-$i days");
+        $k = $d->format('Y-m-d');
+        $out[] = ['day' => $k, 'count' => $n[$k] ?? 0, 'on' => gt_scheduled_on($g, $d), 'dow' => (int)$d->format('w')];
+    }
+    return $out;
+}
+
 function gt_undo($u, $gid) {
     $g = gt_goal($u['id'], $gid);
     $period = gt_period($g['cadence'], gt_now($u));
@@ -240,6 +295,8 @@ function gt_state($u) {
             'count' => $count, 'done' => $count >= (int)$g['target'], 'today' => gt_scheduled_on($g, $now),
             'done_today' => (int)gt_val('SELECT COUNT(*) FROM completions WHERE goal_id = ? AND day = ?', [$g['id'], $today]),
             'streak' => gt_streak($g, $now), 'hidden' => (int)($g['hidden'] ?? 0),
+            'later' => gt_is_later($g, $now) ? $g['later_until'] : null,
+            'week' => in_array($g['cadence'], ['daily', 'days'], true) ? gt_week_tally($g, $now) : null,
             'snoozed' => (bool)gt_val("SELECT 1 FROM checkins WHERE goal_id = ? AND day = ? AND status = 'cant'", [$g['id'], $today]),
         ];
     }
@@ -346,7 +403,7 @@ function gt_checkin_queue($u, $onlyPending = false) {
     if (!$onlyPending) {
         $snoozed = array_flip(array_column(gt_all("SELECT goal_id FROM checkins WHERE user_id = ? AND day = ? AND status = 'cant'", [$uid, $today]), 'goal_id'));
         foreach (gt_all('SELECT g.* FROM goals g JOIN categories c ON c.id = g.category_id WHERE g.user_id = ? AND g.archived = 0 AND c.archived = 0 ORDER BY c.sort, g.sort, g.id', [$uid]) as $g) {
-            if (isset($seen[$g['id']]) || isset($snoozed[$g['id']]) || !gt_scheduled_on($g, $now)) continue;
+            if (isset($seen[$g['id']]) || isset($snoozed[$g['id']]) || !gt_scheduled_on($g, $now) || gt_is_later($g, $now)) continue;
             if (gt_count_in_period($g, gt_period($g['cadence'], $now)) >= (int)$g['target']) continue;
             $out[] = ['checkin_id' => null, 'goal_id' => (int)$g['id'], 'kind' => 'manual', 'quote' => gt_quote()];
         }
@@ -440,7 +497,7 @@ function gt_due_checkins($u, $from, $to) {
     if (!gt_in_quiet($u, $now)) {
         $goals = gt_all('SELECT g.*, c.reminder AS cat_reminder, p.reminder AS parent_reminder FROM goals g JOIN categories c ON c.id = g.category_id LEFT JOIN categories p ON p.id = c.parent_id WHERE g.user_id = ? AND g.archived = 0 AND c.archived = 0', [$uid]);
         foreach ($goals as $g) {
-            if (isset($due[(int)$g['id']]) || !gt_scheduled_on($g, $now)) continue;
+            if (isset($due[(int)$g['id']]) || !gt_scheduled_on($g, $now) || gt_is_later($g, $now)) continue;
             $sched = gt_reminder_decode($g['reminder']) ?? gt_reminder_decode($g['cat_reminder']) ?? gt_reminder_decode($g['parent_reminder']);
             $hit = false;
             foreach (gt_slots($sched, $dayStart) as $t) if ($t > $from && $t <= $to) { $hit = true; break; }

@@ -68,6 +68,7 @@ function gt_schema(PDO $pdo) {
     if ($ver === 6) { gt_migrate_7($pdo); $ver = 7; }
     if ($ver === 7) { gt_migrate_8($pdo); $ver = 8; }
     if ($ver === 8) { $pdo->exec('UPDATE heroes SET seen_level = 1'); $pdo->exec('PRAGMA user_version = 9'); $ver = 9; } // levels now come from hero status
+    if ($ver === 9) { gt_migrate_10($pdo); $ver = 10; }
     if ($ver >= 1) return;
     $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec("
@@ -197,7 +198,14 @@ function gt_schema(PDO $pdo) {
     ");
     $pdo->exec('PRAGMA user_version = 7');
     gt_migrate_8($pdo);
-    $pdo->exec('PRAGMA user_version = 9');
+    gt_migrate_10($pdo);
+}
+
+// v10: "do it later" on a goal hides it until a given day.
+function gt_migrate_10(PDO $pdo) {
+    $cols = array_column($pdo->query('PRAGMA table_info(goals)')->fetchAll(), 'name');
+    if (!in_array('later_until', $cols, true)) $pdo->exec('ALTER TABLE goals ADD COLUMN later_until TEXT');
+    $pdo->exec('PRAGMA user_version = 10');
 }
 
 // v2: custom art for Bond (suit, car, pistol; no martini) and a Christus statue for Jesus.

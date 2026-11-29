@@ -167,6 +167,20 @@ eq('levels run 1 to 10', [gt_status_level(0), gt_status_level(0.5), gt_status_le
 $rk = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 eq('top rank only at full status', [gt_status_rank($rk, 0.99)['now'], gt_status_rank($rk, 1.0)['now'], gt_status_rank($rk, 0)['now']], ['G', 'H', 'A']);
 
+// Editing past days and "do it later"
+$su = gt_one('SELECT * FROM users WHERE id = ?', [$sid]);
+$yday = $snow->modify('-1 day')->format('Y-m-d');
+gt_set_day_count($su, $sg, $yday, 0);
+eq('cleared a past day', (int)gt_val('SELECT COUNT(*) FROM completions WHERE goal_id = ? AND day = ?', [$sg, $yday]), 0);
+gt_set_day_count($su, $sg, $yday, 2);
+eq('logged a past day twice', (int)gt_val('SELECT COUNT(*) FROM completions WHERE goal_id = ? AND day = ?', [$sg, $yday]), 2);
+$threw = false; try { gt_set_day_count($su, $sg, $snow->modify('+1 day')->format('Y-m-d'), 1); } catch (Throwable $e) { $threw = true; }
+eq("can't log the future", $threw, true);
+gt_exec('UPDATE goals SET later_until = ? WHERE id = ?', [$snow->modify('+3 days')->format('Y-m-d'), $sg]);
+eq('later goal is off the check-in list', in_array($sg, array_column(gt_checkin_queue($su), 'goal_id'), true), false);
+gt_exec('UPDATE goals SET later_until = NULL WHERE id = ?', [$sg]);
+eq('week tally has 7 slots for a daily goal', gt_week_tally(gt_goal($sid, $sg), $snow)['slots'], 7);
+
 array_map('unlink', glob("$dir/*"));
 @rmdir($dir);
 echo $fails ? "\n$fails failed\n" : "\nAll Hero Goals tests passed\n";

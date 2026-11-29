@@ -140,6 +140,25 @@ try {
         gt_undo($u, $in['goal_id'] ?? 0);
         out(['state' => gt_state($u)]);
 
+    case 'goal_history':
+        $u = need_user();
+        out(['days' => gt_goal_history($u, (int)($in['goal_id'] ?? 0), 28)]);
+
+    case 'goal_day':
+        $u = need_user();
+        gt_set_day_count($u, (int)($in['goal_id'] ?? 0), $in['day'] ?? '', $in['count'] ?? 0);
+        out(['days' => gt_goal_history($u, (int)($in['goal_id'] ?? 0), 28), 'state' => gt_state($u)]);
+
+    case 'goal_later':
+        $u = need_user();
+        $g = gt_goal($u['id'], (int)($in['goal_id'] ?? 0));
+        $now = gt_now($u);
+        $until = null;
+        if (!empty($in['later'])) $until = $now->setISODate((int)$now->format('o'), (int)$now->format('W'), 1)->modify('+7 days')->format('Y-m-d'); // next Monday
+        gt_exec('UPDATE goals SET later_until = ? WHERE id = ?', [$until, $g['id']]);
+        if ($until) gt_exec("UPDATE checkins SET status = 'expired' WHERE goal_id = ? AND status IN ('pending','now','later')", [$g['id']]); // no follow-ups either
+        out(['state' => gt_state($u)]);
+
     case 'hero_seen':
         $u = need_user();
         gt_exec('UPDATE heroes SET seen_level = ? WHERE id = ? AND user_id = ?', [max(1, (int)($in['level'] ?? 1)), (int)($in['id'] ?? 0), $u['id']]);

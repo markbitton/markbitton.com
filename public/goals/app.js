@@ -353,6 +353,59 @@ function heroCard(h, view = null) {
   </${tag}>`;
 }
 
+// ---------- Goal menu: past days and "do it later" ----------
+function recordGrid(g, days) {
+  const L = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const lead = (days[0].dow + 6) % 7; // weeks start Monday
+  const cells = [...Array(lead).fill('<i class="blank"></i>'), ...days.map((d) => {
+    const full = d.count >= g.target;
+    const cls = !d.on && !d.count ? 'off' : full ? 'on' : d.count ? 'part' : '';
+    const label = g.target > 1 && d.count ? `${d.count}` : full ? '✓' : '';
+    return `<button class="rec ${cls} ${d.day === S.today ? 'today' : ''}" data-act="rec-day" data-id="${g.id}" data-day="${d.day}" data-n="${d.count}" aria-label="${d.day}: ${d.count}"><span class="dn">${+d.day.slice(8)}</span><b>${label}</b></button>`;
+  })];
+  return `<div class="rec-head">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span>${x}</span>`).join('')}</div><div class="rec-grid">${cells.join('')}</div>
+    <p class="small muted" style="margin:8px 0 0">Tap a day to ${g.target > 1 ? 'add one (tap again past the target to clear)' : 'mark it done or not done'}. Last 4 weeks.</p>`;
+}
+function rerenderBehindSheet() {
+  const keep = $('#sheet-root').innerHTML;
+  const y = window.scrollY;
+  const r = route();
+  if (r.name === 'goals') renderGoals(r.arg); else if (r.name === 'today' || r.name === 'checkin') renderToday();
+  $('#sheet-root').innerHTML = keep;
+  const bg = $('.sheet-bg');
+  if (bg) bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) closeSheet(); });
+  window.scrollTo(0, y);
+}
+async function goalMenu(id) {
+  const g = goalById(id);
+  if (!g) return;
+  const c = cat(g.category_id);
+  const canLater = !['daily', 'days'].includes(g.cadence) || true;
+  sheet(`<h2 style="margin-bottom:2px">${esc(g.title)}</h2><p class="small muted" style="margin-top:0">${esc(c.emoji)} ${esc(c.name)} · ${esc(g.label)}</p>
+    <div class="section" style="margin-top:8px"><h2>Your record</h2></div>
+    <div id="rec"><p class="small muted">Loading…</p></div>
+    <div class="actions" style="flex-direction:column;gap:8px;margin-top:16px">
+      ${canLater ? (g.later
+        ? `<button class="btn block" data-act="goal-later" data-id="${g.id}" data-on="0">↩️ Bring it back now</button>`
+        : `<button class="btn block" data-act="goal-later" data-id="${g.id}" data-on="1">⏳ Do it later (hide until Monday)</button>`) : ''}
+      <button class="btn block" data-act="goal-edit-from-menu" data-id="${g.id}">✏️ Edit goal</button>
+      <button class="btn ghost block" data-close>Done</button>
+    </div>`);
+  try { const r = await api('goal_history', { goal_id: id }); if ($('#rec')) $('#rec').innerHTML = recordGrid(g, r.days); } catch (e) { toast(e.message); }
+}
+// Hold a goal to open its menu.
+let holdT = null; let held = false;
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('[data-hold]');
+  if (!el || e.target.closest('.check')) return;
+  held = false;
+  holdT = setTimeout(() => { held = true; if (navigator.vibrate) navigator.vibrate(15); goalMenu(+el.dataset.hold); }, 480);
+});
+['pointerup', 'pointercancel', 'pointerleave', 'scroll'].forEach((ev) => document.addEventListener(ev, () => clearTimeout(holdT), true));
+document.addEventListener('pointermove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6) clearTimeout(holdT); });
+document.addEventListener('click', (e) => { if (held) { held = false; e.stopPropagation(); e.preventDefault(); } }, true);
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-hold]')) e.preventDefault(); });
+
 // ---------- Team ----------
 let TEAMS = null;
 function shareSummary() {
@@ -452,7 +505,8 @@ function renderToday() {
   const hello = h < 5 ? 'Burning the midnight oil' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   const dateStr = new Date(S.today + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
   // Weekly/monthly/yearly goals drop off Today once finished (unless finished today).
-  const todays = S.goals.filter((g) => g.today && (['daily', 'days'].includes(g.cadence) || !g.done || g.done_today > 0));
+  const todays = S.goals.filter((g) => g.today && !g.later && (['daily', 'days'].includes(g.cadence) || !g.done || g.done_today > 0));
+  const laters = S.goals.filter((g) => g.later);
   const left = todays.filter((g) => !g.done && !g.snoozed).length;
   const doneToday = todays.filter((g) => g.done_today > 0).length;
   const bestStreak = Math.max(0, ...S.goals.map((g) => g.streak));
@@ -468,6 +522,8 @@ function renderToday() {
       if (!gs.length) continue;
       goalsHtml += `<div class="cat-head"><i>${esc(c.emoji)}</i>${esc(c.name)}</div>` + gs.map(goalRow).join('');
     }
+    if (laters.length) goalsHtml += `<div class="later-box"><div class="small muted" style="margin-bottom:6px">⏳ Set for later · back on Monday</div>${laters.map((g) => `<button class="chip" data-act="goal-menu" data-id="${g.id}">${esc(g.title)}</button>`).join(' ')}</div>`;
+    goalsHtml += '<p class="small muted center" style="margin-top:10px">Tap or hold a goal to edit past days or do it later.</p>';
     if (!goalsHtml) goalsHtml = `<div class="empty">Nothing scheduled for today. Enjoy it.</div>`;
   }
 
@@ -504,15 +560,22 @@ function progressBar(g) {
   return `<div class="pips ${g.target > 12 ? 'bar' : ''}">${inner}</div>`;
 }
 
+function weekPips(g) {
+  if (!g.week) return '';
+  const L = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  return `<div class="wk">${g.week.days.map((s, i) => `<i class="${s === 1 ? 'on' : s === 0 ? 'miss' : s === null ? 'off' : ''}">${L[i]}</i>`).join('')}</div>`;
+}
 function goalRow(g) {
   const c = cat(g.category_id);
   const multi = g.target > 1;
   const meta = c.parent_id ? [`${esc(c.emoji)} ${esc(c.name)}`, esc(g.label)] : [esc(g.label)];
-  if (multi) meta.push(`<b class="prog">${Math.min(g.count, g.target)} of ${g.target}</b> ${PERIOD_WORD[g.cadence] || ''}`);
+  if (g.week) meta.push(`<b class="prog">${g.week.hit} of ${g.week.slots}</b> this week`);
+  if (multi && g.week) meta.push(`${Math.min(g.count, g.target)}/${g.target} today`);
+  else if (multi) meta.push(`<b class="prog">${Math.min(g.count, g.target)} of ${g.target}</b> ${PERIOD_WORD[g.cadence] || ''}`);
   if (g.streak > 1) meta.push(`<span class="streak">🔥 ${g.streak}</span>`);
   if (g.snoozed && !g.done) meta.push('resting today');
-  return `<div class="goal ${g.done ? 'done' : ''}" style="--cc:${esc(c.color)}">
-    <div class="grow"><div class="t">${esc(g.title)}</div><div class="meta">${meta.join('<span>·</span>')}</div>${progressBar(g)}</div>
+  return `<div class="goal ${g.done ? 'done' : ''}" style="--cc:${esc(c.color)}" data-hold="${g.id}">
+    <div class="grow" data-act="goal-menu" data-id="${g.id}"><div class="t">${esc(g.title)}</div><div class="meta">${meta.join('<span>·</span>')}</div>${g.week ? weekPips(g) : progressBar(g)}</div>
     <button class="check ${multi && !g.done ? 'multi' : ''}" style="--p:${multi ? Math.round((Math.min(g.count, g.target) / g.target) * 100) : 0}%" data-act="tick" data-id="${g.id}" aria-label="${g.done ? 'Done' : multi ? 'Log one more' : 'Mark done'}">${g.done ? '✓' : multi ? `<span class="n">${g.count}/${g.target}</span>` : ''}</button>
   </div>`;
 }
@@ -886,7 +949,7 @@ function heroEditSheet(h) {
 function renderGoals(tab) {
   const showCats = tab === 'categories';
   let body = '';
-  const goalItem = (g, c) => `<div class="goal" style="--cc:${esc(c.color)}"><div class="grow"><div class="t">${esc(g.title)}</div>
+  const goalItem = (g, c) => `<div class="goal" style="--cc:${esc(c.color)}" data-hold="${g.id}"><div class="grow" data-act="goal-menu" data-id="${g.id}"><div class="t">${esc(g.title)}${g.later ? ' <span class="small muted">⏳ later</span>' : ''}</div>
     <div class="meta"><span>${esc(g.label)}</span>${g.target > 1 ? `<span>·</span><span><b class="prog">${Math.min(g.count, g.target)} of ${g.target}</b> ${PERIOD_WORD[g.cadence] || ''}</span>` : ''}<span>·</span><span>${g.points} XP</span><span>·</span><span>${esc(g.reminder ? fmtSched(g.reminder) : 'Category check-ins')}</span></div>${progressBar(g)}</div>
     <button class="icon-btn" data-act="goal-edit" data-id="${g.id}" aria-label="Edit">✏️</button></div>`;
   const starterChips = (c) => {
@@ -1318,6 +1381,24 @@ const ACTS = {
     const g = goalById(+el.dataset.id);
     try { setState((await api('share_goal', { id: g.id, hidden: !g.hidden })).state); TEAMS = null; renderSharing(); } catch (e) { toast(e.message); }
   },
+  'goal-menu': (el) => goalMenu(+el.dataset.id),
+  'rec-day': async (el) => {
+    const g = goalById(+el.dataset.id);
+    const cur = +el.dataset.n;
+    const cap = g.week ? g.target : Math.max(1, g.target);
+    const next = cur >= cap ? 0 : cur + 1;
+    el.classList.add('busy');
+    try {
+      const r = await api('goal_day', { goal_id: g.id, day: el.dataset.day, count: next });
+      S = r.state; // quiet update: no level-up overlay while editing history
+      $('#rec').innerHTML = recordGrid(goalById(g.id), r.days);
+      rerenderBehindSheet();
+    } catch (e) { toast(e.message); el.classList.remove('busy'); }
+  },
+  'goal-later': async (el) => {
+    try { setState((await api('goal_later', { goal_id: +el.dataset.id, later: el.dataset.on === '1' })).state); closeSheet(); toast(el.dataset.on === '1' ? 'Hidden until Monday. It will be waiting for you.' : 'Back on your list'); rerender(); } catch (e) { toast(e.message); }
+  },
+  'goal-edit-from-menu': (el) => { closeSheet(); goalSheet(goalById(+el.dataset.id)); },
   'mix-even': (el) => {
     const box = el.closest('.mixer');
     const on = $$('[data-mixon]', box).filter((c) => c.checked);
