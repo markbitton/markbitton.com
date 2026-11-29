@@ -1,5 +1,5 @@
 <?php
-// ===== Hero Goals settings =====
+// ===== Goal Hero settings =====
 
 // Where the database and keys live. The deploy creates "goals-data" in the
 // cPanel home folder (next to public_html, outside every website). If it

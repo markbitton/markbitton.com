@@ -530,6 +530,7 @@ function renderToday() {
   app.innerHTML = `
     <div class="top"><div><div class="sub">${esc(dateStr)}</div><h1>${esc(hello)},<br>${esc(S.user.name || 'Hero')}</h1></div>
       <a class="chip" href="#/progress" style="text-decoration:none">⚡ ${S.total_xp.toLocaleString()} XP</a></div>
+    ${installBanner()}
     <button class="checkin-cta" data-act="checkin">
       <span class="ico">🔔</span>
       <span class="grow"><span class="big">Check in now</span><br><span class="small" style="font-weight:600">${S.pending ? `${S.pending} check-in${S.pending > 1 ? 's' : ''} waiting` : left ? `${left} goal${left > 1 ? 's' : ''} left today` : 'All caught up. Show off anyway.'}</span></span>
@@ -1099,6 +1100,38 @@ function renderProgress() {
 
 // ---------- Settings ----------
 function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
+window.addEventListener('appinstalled', () => { installEvt = null; toast('Goal Hero is on your home screen'); });
+function installBanner() {
+  if (isStandalone()) return '';
+  try { if (localStorage.getItem('gh-install-hide') === S.today) return ''; } catch (e) { /* ignore */ }
+  return `<div class="install-banner"><span style="font-size:26px">📲</span><div class="grow"><b>Get the Goal Hero app</b><div class="small muted">One tap from your home screen, with check-in alerts.</div></div><button class="btn sm primary" data-act="install">Install</button><button class="icon-btn" data-act="install-hide" aria-label="Not now">✕</button></div>`;
+}
+async function installApp() {
+  if (installEvt) {
+    installEvt.prompt();
+    try { await installEvt.userChoice; } catch (e) { /* ignore */ }
+    installEvt = null;
+    return;
+  }
+  const ios = isIOS();
+  const safari = ios && !/crios|fxios|edgios/i.test(navigator.userAgent);
+  sheet(`<h2>📲 Install Goal Hero</h2>
+    ${ios ? (safari ? `<ol class="steps">
+        <li>Tap the <b>Share</b> button <span class="kbd">⎋</span> at the bottom of Safari.</li>
+        <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
+        <li>Tap <b>Add</b>. Then open <b>Goal Hero</b> from your home screen.</li></ol>`
+      : `<p>On iPhone, apps install from <b>Safari</b>. Open <b>${esc(location.host + location.pathname)}</b> in Safari, then tap Share › <b>Add to Home Screen</b>.</p>`)
+    : `<ol class="steps">
+        <li>In Chrome, tap the <b>⋮</b> menu at the top right.</li>
+        <li>Tap <b>Install app</b> (or <b>Add to Home screen</b>).</li>
+        <li>Open <b>Goal Hero</b> from your home screen or app drawer.</li></ol>
+      <p class="small muted">On a computer, look for the install icon at the right end of the address bar.</p>`}
+    <p class="small muted">It runs like any other app: its own icon, full screen, and check-in notifications. Your sign-in carries over.</p>
+    <button class="btn primary block" data-close>Got it</button>`);
+}
+
 function isStandalone() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
 function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
 
@@ -1114,7 +1147,7 @@ function renderSettings() {
   let pushHtml;
   if (!pushSupported()) {
     pushHtml = isIOS() && !isStandalone()
-      ? `<div class="note">On iPhone, notifications only work from the installed app. Tap <b>Share</b> <span style="font-size:17px">⎋</span> then <b>Add to Home Screen</b>, open Hero Goals from your home screen, and come back here.</div>`
+      ? `<div class="note">On iPhone, notifications only work from the installed app. Tap <b>Share</b> <span style="font-size:17px">⎋</span> then <b>Add to Home Screen</b>, open Goal Hero from your home screen, and come back here.</div>`
       : `<div class="note bad">This browser can't receive push notifications.</div>`;
   } else {
     const perm = Notification.permission;
@@ -1124,7 +1157,7 @@ function renderSettings() {
   const lastRun = S.push.last_run ? Math.round((Date.now() / 1000 - S.push.last_run) / 60) : null;
   app.innerHTML = `<div class="top"><div><h1>Settings</h1><div class="sub">Signed in as <b>${esc(u.username)}</b></div></div></div>
     ${isStandalone() ? '' : `<div class="section"><h2>Put it on your phone</h2></div>
-    <div class="card small"><p style="margin-top:0"><b>iPhone:</b> in Safari tap Share, then <b>Add to Home Screen</b>.</p><p style="margin-bottom:0"><b>Android:</b> in Chrome tap ⋮, then <b>Install app</b>.</p></div>`}
+    <div class="card small"><p style="margin-top:0">Install Goal Hero as an app on your phone or computer. It gets its own icon and check-in alerts.</p><button class="btn primary block" data-act="install">📲 Install the app</button></div>`}
     <div class="section"><h2>Notifications</h2></div>
     <div class="card">${pushHtml}
       <p class="small muted" style="margin-bottom:0">Check-in times are set on each category or goal (Goals › Categories &amp; check-ins). ${lastRun !== null ? `Check-ins last ran ${lastRun < 1 ? 'just now' : `${lastRun} min ago`}.` : ''}</p></div>
@@ -1145,7 +1178,7 @@ function renderSettings() {
       <label class="field"><span>New password (8+ characters)</span><input type="password" name="new" autocomplete="new-password" required minlength="8"></label>
       <p class="err"></p><button class="btn block">Change password</button></form></details>
     <button class="btn danger block" style="margin-top:22px" data-act="logout">Sign out</button>
-    <p class="small muted center" style="margin-top:18px">Hero Goals · made for the Bitton family</p>`;
+    <p class="small muted center" style="margin-top:18px">Goal Hero · made for the Bitton family</p>`;
   if (u.is_owner) loadFamily();
 }
 
@@ -1163,7 +1196,7 @@ async function loadFamily() {
 
 function shareLink(token, kind, name) {
   const url = new URL(`#/join/${token}`, location.href.split('#')[0]).href;
-  const msg = kind === 'reset' ? `Here's a link to reset your Hero Goals password: ${url}` : `${name ? name + ', y' : 'Y'}ou're invited to Hero Goals! Pick your heroes and set your password here: ${url}`;
+  const msg = kind === 'reset' ? `Here's a link to reset your Goal Hero password: ${url}` : `${name ? name + ', y' : 'Y'}ou're invited to Goal Hero! Pick your heroes and set your password here: ${url}`;
   sheet(`<h2>${kind === 'reset' ? 'Reset link' : 'Invite link'}</h2>
     <p class="muted">Send this to ${esc(name || 'them')}. It works once${kind === 'reset' ? ' and expires in 2 days' : ' and expires in 14 days'}.</p>
     <div class="copy-box"><input type="text" readonly value="${esc(url)}" id="share-url"><button class="btn sm" data-act="copy">Copy</button></div>
@@ -1202,7 +1235,7 @@ async function subscribe() {
 async function enablePush() {
   if (!pushSupported()) return toast('Install the app to your home screen first.');
   const perm = await Notification.requestPermission();
-  if (perm !== 'granted') return toast('Notifications are off. Allow them in your phone settings for Hero Goals.');
+  if (perm !== 'granted') return toast('Notifications are off. Allow them in your phone settings for Goal Hero.');
   try { await subscribe(); toast('🔔 Check-ins are on for this device'); renderSettings(); }
   catch (e) { toast('Could not turn on notifications: ' + e.message); }
 }
@@ -1214,12 +1247,13 @@ async function syncPush() {
 // ---------- Sign in, invites, first run ----------
 function renderLogin() {
   app.innerHTML = `<div class="auth fade-in"><img class="logo" src="icons/icon-192.png" alt="">
-    <h1>Hero Goals</h1><p class="tag">Level up the heroes in you.</p>
+    <h1>Goal Hero</h1><p class="tag">Level up the heroes in you.</p>
     <form class="card" data-form="login">
       <label class="field"><span>Username</span><input type="text" name="username" autocomplete="username" autocapitalize="none" required></label>
       <label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>
       <p class="err"></p><button class="btn primary block">Sign in</button></form>
-    <p class="small muted center" style="margin-top:16px">Family member? Ask for an invite link.</p></div>`;
+    <p class="small muted center" style="margin-top:16px">Family member? Ask for an invite link.</p>
+    ${isStandalone() ? '' : '<button class="btn ghost block" style="margin-top:6px" data-act="install">📲 Install the app</button>'}</div>`;
 }
 
 let joinPicks = [];
@@ -1230,7 +1264,7 @@ async function renderJoin(token) {
   let info;
   try { info = await api('invite_info', { token }); }
   catch (e) {
-    app.innerHTML = `<div class="auth"><h1>Hero Goals</h1><div class="note bad" style="margin-top:18px">${esc(e.message)}</div><a class="btn block" style="margin-top:12px" href="#/">Go to sign in</a></div>`;
+    app.innerHTML = `<div class="auth"><h1>Goal Hero</h1><div class="note bad" style="margin-top:18px">${esc(e.message)}</div><a class="btn block" style="margin-top:12px" href="#/">Go to sign in</a></div>`;
     return;
   }
   CATALOG = info.catalog;
@@ -1245,7 +1279,7 @@ async function renderJoin(token) {
   }
   joinPicks = ['indy', 'bond', 'santa', 'jesus', 'connection', 'disney'].slice(0, 0);
   app.innerHTML = `<div class="auth fade-in" style="max-width:560px"><img class="logo" src="icons/icon-192.png" alt=""><h1>Welcome, ${esc(info.name)}!</h1>
-    <p class="tag">You've been invited to Hero Goals. Pick the heroes you want to level up.</p>
+    <p class="tag">You've been invited to Goal Hero. Pick the heroes you want to level up.</p>
     <form data-form="join" data-token="${esc(token)}" data-kind="invite">
       <div class="section" style="margin-top:0"><h2>1. Choose your heroes</h2><span class="small muted" id="pick-count">Pick up to 8</span></div>
       <div class="seg" style="margin-bottom:12px"><button type="button" class="on" data-act="join-gender" data-g="male">His versions</button><button type="button" data-act="join-gender" data-g="female">Her versions</button></div>
@@ -1357,8 +1391,8 @@ const ACTS = {
   'team-invite': async (el) => {
     const t = teamById(+el.dataset.id);
     const url = location.origin + location.pathname;
-    const text = `Join my team "${t.name}" on Hero Goals. Open ${url}, go to Team, tap "Join with a code" and enter ${t.code}.`;
-    if (navigator.share) { try { await navigator.share({ title: 'Join my Hero Goals team', text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    const text = `Join my team "${t.name}" on Goal Hero. Open ${url}, go to Team, tap "Join with a code" and enter ${t.code}.`;
+    if (navigator.share) { try { await navigator.share({ title: 'Join my Goal Hero team', text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(text); toast('Invite copied. Paste it in a text.'); } catch (e) { toast(`Team code: ${t.code}`); }
   },
   'team-menu': (el) => {
@@ -1399,6 +1433,8 @@ const ACTS = {
     try { setState((await api('goal_later', { goal_id: +el.dataset.id, later: el.dataset.on === '1' })).state); closeSheet(); toast(el.dataset.on === '1' ? 'Hidden until Monday. It will be waiting for you.' : 'Back on your list'); rerender(); } catch (e) { toast(e.message); }
   },
   'goal-edit-from-menu': (el) => { closeSheet(); goalSheet(goalById(+el.dataset.id)); },
+  install: () => installApp(),
+  'install-hide': (el) => { try { localStorage.setItem('gh-install-hide', S.today); } catch (e) { /* ignore */ } el.closest('.install-banner').remove(); },
   'mix-even': (el) => {
     const box = el.closest('.mixer');
     const on = $$('[data-mixon]', box).filter((c) => c.checked);
@@ -1514,7 +1550,7 @@ const FORMS = {
     await api('settings_save', { name: d.name, tz: d.tz, gender: d.gender });
     await loadState();
     render();
-    setTimeout(() => sheet(`<h2>Turn on check-ins?</h2><p class="muted">Hero Goals checks in with a quote and asks how your goals are going. ${isIOS() && !isStandalone() ? 'On iPhone, first add this app to your Home Screen (Share › Add to Home Screen) and open it from there.' : ''}</p>
+    setTimeout(() => sheet(`<h2>Turn on check-ins?</h2><p class="muted">Goal Hero checks in with a quote and asks how your goals are going. ${isIOS() && !isStandalone() ? 'On iPhone, first add this app to your Home Screen (Share › Add to Home Screen) and open it from there.' : ''}</p>
       <div class="actions"><button class="btn" data-close>Later</button>${pushSupported() ? '<button class="btn primary" data-act="push-on" data-close>Turn on</button>' : ''}</div>`), 400);
   },
   async settings(f, d) {

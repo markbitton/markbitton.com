@@ -1,6 +1,6 @@
 {
-  "name": "Hero Goals",
-  "short_name": "Hero Goals",
+  "name": "Goal Hero",
+  "short_name": "Goal Hero",
   "description": "Daily, weekly, monthly and yearly goals that level up your heroes.",
   "id": "./",
   "start_url": "./#/",

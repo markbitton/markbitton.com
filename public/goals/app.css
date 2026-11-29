@@ -463,3 +463,9 @@ details.how p { margin: 6px 0 0; }
 .rec.today { box-shadow: 0 0 0 2px var(--gold); }
 .rec.busy { opacity: .5; }
 .rec-grid .blank { display: block; }
+
+.install-banner { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; margin-bottom: 12px; border-radius: 16px; background: linear-gradient(135deg, rgba(255,201,77,.16), rgba(255,140,60,.08)); border: 1px solid rgba(255,201,77,.35); }
+.install-banner .icon-btn { width: 32px; height: 32px; font-size: 13px; }
+ol.steps { padding-left: 20px; line-height: 1.6; }
+ol.steps li { margin-bottom: 6px; }
+.kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--line2); border-radius: 6px; }
