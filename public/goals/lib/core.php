@@ -61,6 +61,7 @@ function gt_schema(PDO $pdo) {
     if ($ver === 1) { gt_migrate_2($pdo); $ver = 2; }
     if ($ver === 2) { gt_migrate_3($pdo); $ver = 3; }
     if ($ver === 3) { gt_migrate_4($pdo); $ver = 4; }
+    if ($ver === 4) { gt_migrate_5($pdo); $ver = 5; }
     if ($ver >= 1) return;
     $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec("
@@ -187,7 +188,7 @@ function gt_schema(PDO $pdo) {
     CREATE TABLE IF NOT EXISTS attempts (ip TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
     ");
-    $pdo->exec('PRAGMA user_version = 4');
+    $pdo->exec('PRAGMA user_version = 5');
 }
 
 // v2: custom art for Bond (suit, car, pistol; no martini) and a Christus statue for Jesus.
@@ -198,6 +199,15 @@ function gt_migrate_2(PDO $pdo) {
     $pdo->prepare("UPDATE heroes SET ranks = ? WHERE preset = 'bond' AND ranks LIKE '%Shaken Not Stirred%'")->execute([json_encode($cat['bond']['ranks'])]);
     $pdo->prepare("UPDATE heroes SET emoji = ? WHERE preset = 'jesus' AND emoji = '✝️'")->execute([$cat['jesus']['emoji']]);
     $pdo->exec('PRAGMA user_version = 2');
+}
+
+// v5: a broader, more playful path for the Jesus Meter.
+function gt_migrate_5(PDO $pdo) {
+    $j = gt_hero_catalog()['jesus'];
+    $pdo->prepare("UPDATE heroes SET icons = ? WHERE preset = 'jesus' AND icons IS NOT NULL")->execute([json_encode($j['icons'], JSON_UNESCAPED_UNICODE)]);
+    $pdo->prepare("UPDATE heroes SET ranks = ? WHERE preset = 'jesus' AND ranks LIKE '%Fisher of Men%'")->execute([json_encode($j['ranks'])]);
+    $pdo->prepare("UPDATE heroes SET tagline = ? WHERE preset = 'jesus' AND tagline = 'Love one another.'")->execute([$j['tagline']]);
+    $pdo->exec('PRAGMA user_version = 5');
 }
 
 // v4: sub-categories. "Sexual" becomes "Connection", with Romance,

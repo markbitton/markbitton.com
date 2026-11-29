@@ -88,6 +88,12 @@ function gt_quotes() {
         ['Growth', 'That which does not kill us makes us stronger.', 'Friedrich Nietzsche', 'Twilight of the Idols'],
         ['Growth', 'Courage is the price that life exacts for granting peace.', 'Amelia Earhart', 'Courage, 1927'],
         ['Growth', 'Nothing in this world is worth having or worth doing unless it means effort, pain, difficulty.', 'Theodore Roosevelt', 'address, 1910'],
+        ['Growth', 'Try a little harder to be a little better.', 'Gordon B. Hinckley', 'General Conference'],
+        ['Persistence', 'Things will work out. Keep trying. Be believing. Be happy. Don\'t get discouraged.', 'Gordon B. Hinckley', 'his oft-repeated counsel'],
+        ['Honor', 'Hatred does not cease by hatred, but only by love; this is the eternal rule.', 'The Buddha', 'Dhammapada'],
+        ['Growth', 'Better than a thousand hollow words is one word that brings peace.', 'The Buddha', 'Dhammapada'],
+        ['Honor', 'Go, and do thou likewise.', 'Jesus of Nazareth', 'the Good Samaritan, Luke 10:37'],
+        ['Growth', 'This thy brother was dead, and is alive again; and was lost, and is found.', 'Jesus of Nazareth', 'the Prodigal Son, Luke 15:32'],
         ['Growth', 'Not life, but a good life, is to be chiefly valued.', 'Socrates', 'Plato\'s Crito'],
     ];
 }

@@ -362,3 +362,14 @@ code { background: rgba(255,255,255,.08); padding: 1px 6px; border-radius: 6px; 
 .sub-add { margin: -2px 0 10px 22px; }
 .sub-meter { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); margin-top: 6px; }
 .sub-meter > span:first-child { width: 112px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.evo-step[data-act] { cursor: pointer; }
+.evo-cap { grid-column: 1 / -1; margin: 6px 0 0; }
+
+details.tune { margin-top: 14px; }
+details.tune > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; }
+details.tune > summary::-webkit-details-marker { display: none; }
+details.tune > summary::after { content: '›'; font-size: 22px; color: var(--muted); transition: transform .2s; }
+details.tune[open] > summary::after { transform: rotate(90deg); }
+details.tune[open] > summary { margin-bottom: 10px; }
+details.tune > summary .small { margin-left: auto; }
+details.tune > summary b { white-space: nowrap; }

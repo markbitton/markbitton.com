@@ -161,15 +161,52 @@ const ART = {
     <path d="M58.6 37.6h2.4" stroke="#ffd66b" stroke-width="1.8" stroke-linecap="round"/><path d="M2.6 38.4h2" stroke="#ff4f4f" stroke-width="1.6" stroke-linecap="round"/>
     <circle cx="14.5" cy="44.2" r="6" fill="#111"/><circle cx="14.5" cy="44.2" r="3.4" fill="#c9ced6"/><circle cx="14.5" cy="44.2" r="1.1" fill="#555"/>
     <circle cx="50" cy="44.2" r="6" fill="#111"/><circle cx="50" cy="44.2" r="3.4" fill="#c9ced6"/><circle cx="50" cy="44.2" r="1.1" fill="#555"/></svg>`,
+  folded: `<svg viewBox="0 0 64 64" class="hi" aria-hidden="true"><defs><linearGradient id="hfs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfd6e2"/></linearGradient></defs>
+    <circle cx="32" cy="13" r="8" fill="#f2c79a"/><path d="M24 11.5c0-5.5 3.6-8.5 8-8.5s8 3 8 8.5c-1.6-2.4-4.4-3.4-8-3.4s-6.4 1-8 3.4z" fill="#6b4a2f"/>
+    <path d="M10 62l3.4-28c.8-6 4.8-9.6 10.6-10.6L28 22.5h8l4 .9c5.8 1 9.8 4.6 10.6 10.6L54 62z" fill="url(#hfs)"/>
+    <path d="M28 22.5l4 4.2 4-4.2" fill="none" stroke="#b9c2d0" stroke-width="1"/><path d="M30.4 25.2h3.2l1.2 14h-5.6z" fill="#1f3a6e"/><path d="M30.6 25.2h2.8l.4 1.8h-3.6z" fill="#2c4f91"/>
+    <path d="M12 44.5c0-2.4 1.7-4.4 4.1-4.7l30.6-3.9c3.3-.4 5.8 2.6 4.9 5.7-.5 1.9-2.1 3.2-4 3.5L18 48.8c-3.2.5-6-1.6-6-4.3z" fill="#f4f6fa" stroke="#c3cbd8" stroke-width=".8"/>
+    <path d="M52 44.5c0-2.4-1.7-4.4-4.1-4.7l-30.6-3.9c-3.3-.4-5.8 2.6-4.9 5.7.5 1.9 2.1 3.2 4 3.5L46 48.8c3.2.5 6-1.6 6-4.3z" fill="#ffffff" stroke="#c3cbd8" stroke-width=".8"/>
+    <ellipse cx="15.6" cy="40.6" rx="3.4" ry="2.8" fill="#f2c79a"/><ellipse cx="48.4" cy="40.6" rx="3.4" ry="2.8" fill="#f2c79a"/>
+    <circle cx="27" cy="17" r=".9" fill="#5a3b25" opacity="0"/></svg>`,
+  buddha: `<svg viewBox="0 0 64 64" class="hi" aria-hidden="true"><defs>
+    <linearGradient id="hbd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".5" stop-color="#e2b04a"/><stop offset="1" stop-color="#a8741f"/></linearGradient>
+    <radialGradient id="hbh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd76a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient></defs>
+    <circle cx="32" cy="22" r="19" fill="url(#hbh)"/>
+    <path d="M10 56c4-4.6 9-5.4 13-3.4-2.6-3.8-1.4-7.4 2-9 1 3.6 3.8 5.4 7 6.4 3.2-1 6-2.8 7-6.4 3.4 1.6 4.6 5.2 2 9 4-2 9-1.2 13 3.4-6 3.6-14.4 4.6-22 4.6S16 59.6 10 56z" fill="#f28fb0"/>
+    <path d="M14 56.4c5.4 2.2 11.4 3 18 3s12.6-.8 18-3" stroke="#d96b93" stroke-width="1" fill="none"/>
+    <ellipse cx="32" cy="48.5" rx="19" ry="6.4" fill="url(#hbd)"/>
+    <path d="M22 28c2.6-2.4 6-3.4 10-3.4s7.4 1 10 3.4l3.6 16.4c-3.6 2.4-8.4 3.6-13.6 3.6s-10-1.2-13.6-3.6z" fill="url(#hbd)"/>
+    <path d="M24 30.5c3 6 3.8 10.4 2.6 14.6M41 30c-4 2.6-7.6 7-8.4 14" stroke="#a8741f" stroke-width=".9" fill="none" opacity=".7"/>
+    <ellipse cx="32" cy="44.6" rx="6.4" ry="2.6" fill="#f0c86a" stroke="#a8741f" stroke-width=".7"/>
+    <ellipse cx="24.6" cy="18.6" rx="1.8" ry="4.4" fill="#d9a441"/><ellipse cx="39.4" cy="18.6" rx="1.8" ry="4.4" fill="#d9a441"/>
+    <circle cx="32" cy="17" r="7.4" fill="url(#hbd)"/><circle cx="32" cy="9.4" r="3.4" fill="#b88426"/>
+    <path d="M25.2 13.6c1.4-3.4 4-5 6.8-5s5.4 1.6 6.8 5c-2-1-4.4-1.6-6.8-1.6s-4.8.6-6.8 1.6z" fill="#b88426"/>
+    <path d="M28.4 17.6c.8.5 1.6.5 2.4 0M33.2 17.6c.8.5 1.6.5 2.4 0M30.4 21.4c1 .6 2.2.6 3.2 0" stroke="#8a5d17" stroke-width=".8" fill="none" stroke-linecap="round"/></svg>`,
+  temple: `<svg viewBox="0 0 64 64" class="hi" aria-hidden="true"><defs>
+    <linearGradient id="htw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#eceae4"/><stop offset="1" stop-color="#c9c5bb"/></linearGradient>
+    <linearGradient id="htg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1a8"/><stop offset="1" stop-color="#d9a21f"/></linearGradient></defs>
+    <path d="M31.2 2.4h1.6v2.2l1.8.9-1.8.4V9h-1.6V5.9l-1.8-.4 1.8-.9z" fill="url(#htg)"/>
+    <path d="M32 9l3.2 14h-6.4z" fill="url(#htw)"/><path d="M27.4 23h9.2v4h-9.2z" fill="url(#htw)"/><path d="M26 27h12v8H26z" fill="url(#htw)"/>
+    <path d="M30.6 29.4h2.8v4h-2.8z" fill="#9fb4cc"/>
+    <path d="M12 35h40v20H12z" fill="url(#htw)"/><path d="M10 34h44v2.4H10z" fill="#dcd8ce"/>
+    <path d="M16 40c0-1.1.9-2 2-2s2 .9 2 2v9h-4zM24 40c0-1.1.9-2 2-2s2 .9 2 2v9h-4zM36 40c0-1.1.9-2 2-2s2 .9 2 2v9h-4zM44 40c0-1.1.9-2 2-2s2 .9 2 2v9h-4z" fill="#9fb4cc"/>
+    <path d="M29 55V43.6c0-1.7 1.3-3 3-3s3 1.3 3 3V55z" fill="#7f8ea3"/>
+    <path d="M6 55h52v3H6z" fill="#b8b3a8"/><path d="M4 58h56v3H4z" fill="#5f8f4e"/></svg>`,
 };
 // An icon value of "svg:agent" cycles through the suit, the car and the pistol.
-const ART_SETS = { christus: ['christus'], agent: ['tux', 'car', 'pistol'], tux: ['tux'], car: ['car'], pistol: ['pistol'] };
+const ART_SETS = { christus: ['christus'], folded: ['folded'], buddha: ['buddha'], temple: ['temple'], agent: ['tux', 'car', 'pistol'], tux: ['tux'], car: ['car'], pistol: ['pistol'] };
 // A hero's picture for a level: evolving heroes get a new one at every level.
 function heroIconKey(h, level = h.level) {
   if (!h.icons || !h.icons.length) return h.emoji;
   return h.icons[Math.min(Math.max(1, level), h.icons.length) - 1];
 }
 function heroIcon(h, level = h.level) { return icon(heroIconKey(h, level)); }
+function heroLabel(h, level = h.level) {
+  const c = h.preset && CATALOG[h.preset];
+  if (!h.icons || !c || !c.labels) return '';
+  return c.labels[Math.min(Math.max(1, level), c.labels.length) - 1] || '';
+}
 function isMaxed(h) { return !!(h.icons && h.icons.length && h.level >= h.icons.length); }
 function icon(v) {
   const m = /^svg:([a-z]+)$/.exec(v || '');
@@ -267,7 +304,8 @@ function renderToday() {
   const h = localHour();
   const hello = h < 5 ? 'Burning the midnight oil' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   const dateStr = new Date(S.today + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
-  const todays = S.goals.filter((g) => g.today);
+  // Weekly/monthly/yearly goals drop off Today once finished (unless finished today).
+  const todays = S.goals.filter((g) => g.today && (['daily', 'days'].includes(g.cadence) || !g.done || g.done_today > 0));
   const left = todays.filter((g) => !g.done && !g.snoozed).length;
   const doneToday = todays.filter((g) => g.done_today > 0).length;
   const bestStreak = Math.max(0, ...S.goals.map((g) => g.streak));
@@ -299,10 +337,10 @@ function renderToday() {
       <div class="stat"><b>${bestStreak}🔥</b><span>Best streak</span></div>
       <div class="stat"><b>${Math.max(...S.heroes.map((x) => x.level), 1)}</b><span>Top level</span></div>
     </div>
+    <div class="section"><h2>Today's missions</h2><a class="small muted" href="#/goals">Edit goals ›</a></div>
+    ${goalsHtml}
     <div class="section"><h2>Hero meters</h2><a class="small muted" href="#/heroes">All heroes ›</a></div>
     <div class="hero-grid">${S.heroes.map(heroCard).join('') || '<div class="empty">No heroes yet.</div>'}</div>
-    <div class="section"><h2>Today's missions</h2><a class="small muted" href="#/goals">Edit ›</a></div>
-    ${goalsHtml}
     <div class="section"><h2>Word of the day</h2></div>
     <div class="card quote-card"><span class="chip theme">${esc(q.theme)}</span><div class="q" style="padding-right:70px">“${esc(q.text)}”</div><div class="who">— ${esc(q.who)}, <i>${esc(q.source)}</i></div></div>
   `;
@@ -494,6 +532,7 @@ function runLevelQueue() {
     ${evolved ? `<div class="evolve"><span class="old">${icon(oldKey)}</span><span class="arrow">➜</span><span class="e">${icon(newKey)}</span></div>` : `<div class="e">${icon(newKey)}</div>`}
     <div class="lu">Level ${h.level}!</div>
     <div class="who">${esc(h.meter || h.name)} leveled up${evolved ? ' and evolved' : ''}</div>
+    ${evolved && heroLabel(h) ? `<div class="small" style="margin-top:6px;color:var(--c1);font-weight:700">New look: ${esc(heroLabel(h))}</div>` : ''}
     ${newRank ? `<div class="newrank">New rank unlocked: ${esc(h.rank.now)}</div>` : `<div class="newrank">${esc(h.rank.now)}</div>`}
     <div class="tap">Tap to continue</div></div>`;
   document.body.appendChild(el);
@@ -584,7 +623,7 @@ function renderHero(id) {
     return `<li class="${got ? 'got' : 'locked'} ${now ? 'now' : ''}"><span class="lv">LV ${lv}</span><span class="name grow">${esc(r)}</span><span>${got ? (now ? '⭐' : '✓') : '🔒'}</span></li>`;
   }).join('');
   app.innerHTML = `
-    <div class="row between" style="margin-bottom:12px"><a class="icon-btn" href="#/heroes" style="text-decoration:none">‹</a><button class="btn sm" data-act="hero-edit" data-id="${h.id}">✏️ Customize</button></div>
+    <div class="row between" style="margin-bottom:12px"><a class="btn sm ghost" href="#/heroes" style="text-decoration:none">‹ All heroes</a><button class="btn sm" data-act="hero-edit" data-id="${h.id}">✏️ Customize</button></div>
     <div class="hero hero-big" style="${heroVars(h)}">
       <div class="ring">${ringSvg(h, 'b')}<div class="mid"><div class="emoji ${isMaxed(h) ? 'max' : ''}">${heroIcon(h)}</div><div class="lvl">LEVEL <b>${h.level}</b></div></div></div>
       <div class="meter-name">${esc(h.meter || h.name)}</div>
@@ -598,19 +637,19 @@ function renderHero(id) {
         ${h.rank.next ? `<p class="small muted" style="margin:12px 0 0">Next rank: <b style="color:var(--text)">${esc(h.rank.next)}</b> at level ${h.rank.next_level}</p>` : ''}
       </div>
     </div>
-    <div class="section"><h2>What powers it</h2></div>
-    <div class="card"><div style="display:flex;height:10px;border-radius:10px;overflow:hidden;margin-bottom:6px">${makeup}</div>${contrib || '<p class="muted">No categories yet.</p>'}</div>
-    <div class="section"><h2>Tune the mix</h2></div>
-    <div class="card"><p class="small muted" style="margin-top:0">How much of each category's XP flows into this hero. Use 0% to leave a category out. Sub-categories count toward their main category. Changing the mix recalculates the level from all your history.</p>
-      ${mixRows}<button class="btn primary block" style="margin-top:10px" data-act="mix-save" data-id="${h.id}">Save mix</button></div>
     ${h.icons && h.icons.length ? `<div class="section"><h2>Evolution</h2><span class="small muted">A new look every level</span></div>
     <div class="card evo" style="${heroVars(h)}">${h.icons.map((k, i) => {
       const lv = i + 1;
       const st = h.level > lv && lv < h.icons.length ? 'got' : h.level >= lv ? 'now' : 'locked';
-      return `<div class="evo-step ${st}"><div class="evo-ic"><span>${icon(k)}</span></div><div class="evo-lv">${lv === h.icons.length ? `LV ${lv}+` : `LV ${lv}`}</div></div>`;
-    }).join('')}</div>` : ''}
+      const lab = heroLabel(h, lv);
+      return `<div class="evo-step ${st}" ${st !== 'locked' && lab ? `data-act="say" data-msg="LV ${lv}: ${esc(lab)}"` : st === 'locked' ? `data-act="say" data-msg="Reach level ${lv} to unlock"` : ''}><div class="evo-ic"><span>${icon(k)}</span></div><div class="evo-lv">${lv === h.icons.length ? `LV ${lv}+` : `LV ${lv}`}</div></div>`;
+    }).join('')}${heroLabel(h) ? `<p class="small muted evo-cap">Current look: <b style="color:var(--text)">${esc(heroLabel(h))}</b> · tap any picture to see its name</p>` : ''}</div>` : ''}
     <div class="section"><h2>Rank ladder</h2></div>
     <div class="card" style="${heroVars(h)}"><ul class="ladder">${ladder}</ul></div>
+    <div class="section"><h2>What powers it</h2></div>
+    <div class="card"><div style="display:flex;height:10px;border-radius:10px;overflow:hidden;margin-bottom:6px">${makeup}</div>${contrib || '<p class="muted">No categories yet.</p>'}</div>
+    <details class="card tune"><summary><b>⚙️ Tune the mix</b><span class="small muted">Choose what powers this hero</span></summary><p class="small muted" style="margin-top:0">How much of each category's XP flows into this hero. Use 0% to leave a category out. Sub-categories count toward their main category. Changing the mix recalculates the level from all your history.</p>
+      ${mixRows}<button class="btn primary block" style="margin-top:10px" data-act="mix-save" data-id="${h.id}">Save mix</button></details>
     <button class="btn danger block" style="margin-top:22px" data-act="hero-remove" data-id="${h.id}">Retire this hero</button>`;
   animateRings();
 }
@@ -824,9 +863,12 @@ function renderSettings() {
   }
   const lastRun = S.push.last_run ? Math.round((Date.now() / 1000 - S.push.last_run) / 60) : null;
   app.innerHTML = `<div class="top"><div><h1>Settings</h1><div class="sub">Signed in as <b>${esc(u.username)}</b></div></div></div>
+    ${isStandalone() ? '' : `<div class="section"><h2>Put it on your phone</h2></div>
+    <div class="card small"><p style="margin-top:0"><b>iPhone:</b> in Safari tap Share, then <b>Add to Home Screen</b>.</p><p style="margin-bottom:0"><b>Android:</b> in Chrome tap ⋮, then <b>Install app</b>.</p></div>`}
     <div class="section"><h2>Notifications</h2></div>
     <div class="card">${pushHtml}
       <p class="small muted" style="margin-bottom:0">Check-in times are set on each category or goal (Goals › Categories &amp; check-ins). ${lastRun !== null ? `Check-ins last ran ${lastRun < 1 ? 'just now' : `${lastRun} min ago`}.` : ''}</p></div>
+    ${u.is_owner ? `<div class="section"><h2>Family</h2></div><div class="card" id="family"><p class="muted small" style="margin:0">Loading…</p></div>` : ''}
     <div class="section"><h2>Profile</h2></div>
     <form class="card" data-form="settings">
       <label class="field"><span>Your name</span><input type="text" name="name" value="${esc(u.name)}" maxlength="40"></label>
@@ -835,15 +877,12 @@ function renderSettings() {
       <div class="row"><label class="field grow"><span>Quiet from</span><input type="time" name="quiet_from" value="${esc(u.quiet_from)}"></label><label class="field grow"><span>Quiet until</span><input type="time" name="quiet_to" value="${esc(u.quiet_to)}"></label></div>
       <p class="small muted" style="margin-top:-6px">No check-ins during quiet hours.</p>
       <p class="err"></p><button class="btn primary block">Save profile</button></form>
-    <div class="section"><h2>Password</h2></div>
-    <form class="card" data-form="password">
+    <details class="card tune" style="margin-top:12px"><summary><b>🔑 Change password</b></summary>
+    <form data-form="password" style="margin-top:12px">
       <input type="text" name="username" value="${esc(u.username)}" autocomplete="username" hidden>
       <label class="field"><span>Current password</span><input type="password" name="current" autocomplete="current-password" required></label>
       <label class="field"><span>New password (8+ characters)</span><input type="password" name="new" autocomplete="new-password" required minlength="8"></label>
-      <p class="err"></p><button class="btn block">Change password</button></form>
-    ${u.is_owner ? `<div class="section"><h2>Family</h2></div><div class="card" id="family"><p class="muted small" style="margin:0">Loading…</p></div>` : ''}
-    <div class="section"><h2>Install the app</h2></div>
-    <div class="card small">${isStandalone() ? '✅ You\'re using the installed app.' : `<p style="margin-top:0"><b>iPhone:</b> in Safari tap Share, then <b>Add to Home Screen</b>.</p><p style="margin-bottom:0"><b>Android:</b> in Chrome tap ⋮, then <b>Install app</b> (or Add to Home screen).</p>`}</div>
+      <p class="err"></p><button class="btn block">Change password</button></form></details>
     <button class="btn danger block" style="margin-top:22px" data-act="logout">Sign out</button>
     <p class="small muted center" style="margin-top:18px">Hero Goals · made for the Bitton family</p>`;
   if (u.is_owner) loadFamily();
@@ -1004,6 +1043,7 @@ function toast(msg, kind = '') {
 // ---------- Clicks ----------
 const ACTS = {
   nav: (el) => { location.hash = el.dataset.to; },
+  say: (el) => toast(el.dataset.msg),
   checkin: () => { location.hash = '#/checkin'; },
   tick: (el) => tick(+el.dataset.id),
   undo: async (el) => { closeSheet(); try { await api('undo', { goal_id: +el.dataset.id }); rerender(); } catch (e) { toast(e.message); } },

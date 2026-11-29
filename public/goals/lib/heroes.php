@@ -1,4 +1,5 @@
 <?php
+// Optional 'labels' name each picture.
 // The hero gallery. Each hero's picture evolves: icons[n-1] at level n, the
 // last one from level 10 on ("svg:..." names custom art drawn in app.js).
 // The hero gallery. Anyone can pick any of these (and change the mix of
@@ -34,9 +35,10 @@ function gt_hero_catalog() {
         'jesus' => [
             'name' => 'Jesus', 'meter' => 'Jesus Meter', 'emoji' => 'svg:christus', 'icon' => 'dove',
             'color' => '#f2c94c', 'color2' => '#3b4a7a',
-            'tagline' => 'Love one another.',
-            'ranks' => ['Seeker', 'Listener', 'Disciple', 'Fisher of Men', 'Servant', 'Shepherd', 'Salt of the Earth', 'Light of the World'],
-            'icons' => ['🕯️', '📖', '🐟', '🍞', '🐑', '🕊️', '🌊', '☀️', '👑', 'svg:christus'],
+            'tagline' => 'Love one another. Then go build something.',
+            'ranks' => ['Prodigal Son', 'Folded Arms', 'Good Samaritan', 'Zen Seeker', 'Lost Sheep, Found', 'Peacemaker', 'Temple Builder', 'Light of the World'],
+            'icons' => ['🐖', 'svg:folded', '🫏', '🙏', 'svg:buddha', '🐑', '🕊️', 'svg:temple', '☯️', 'svg:christus'],
+            'labels' => ['The Prodigal Son (welcome home!)', 'Folded Arms', 'The Good Samaritan', 'Prayer Warrior', 'Buddha Calm', 'The Lost Sheep, Found', 'Dove of Peace', 'Temple Builder (President Hinckley)', 'Balance (Yin and Yang)', 'The Christus'],
             'mix' => ['Spiritual' => 70, 'Emotional' => 30],
         ],
         'connection' => [
