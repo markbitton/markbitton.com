@@ -291,7 +291,8 @@ async function boot() {
     let f = false;
     try { f = localStorage.getItem('gh-gender') === 'female'; } catch (e) { /* ignore */ }
     const img = document.getElementById('sp-img');
-    if (img) img.src = f ? 'icons/f/icon-512.png' : 'icons/icon-512.png';
+    // icon.php picks the picture from the signed-in account; the local guess is only for signed-out or offline.
+    if (img) img.onerror = () => { img.onerror = null; img.src = f ? 'icons/f/icon-512.png' : 'icons/icon-512.png'; };
     let stage = 'pic';
     const toQuote = () => { if (stage !== 'pic') return; stage = 'quote'; sp.classList.add('quote'); setTimeout(go, 25000); };
     const go = () => { if (!sp.isConnected) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 600); };
