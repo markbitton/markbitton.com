@@ -332,6 +332,14 @@ try {
         ]);
         out(['svg' => $svg]);
 
+    case 'hero_ai_suggest':
+        $u = need_user();
+        $cats = array_filter(array_map(function ($c) { return mb_substr(trim((string)$c), 0, 30); }, (array)($in['powers'] ?? [])));
+        out(gt_ai_suggest((int)$u['id'], ($in['kind'] ?? '') === 'ranks' ? 'ranks' : 'names', [
+            'name' => str_in($in, 'name', 40), 'meter' => str_in($in, 'meter', 40), 'tagline' => str_in($in, 'tagline', 80),
+            'powers' => implode(', ', array_slice($cats, 0, 8)),
+        ]));
+
     case 'hero_mix':
         $u = need_user();
         $hid = (int)($in['id'] ?? 0);

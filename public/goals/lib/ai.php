@@ -7,6 +7,8 @@
 const GT_AI_MODEL = 'claude-opus-5-5';
 const GT_AI_PER_USER_DAY = 12;   // icons one person can make per day
 const GT_AI_ALL_DAY = 150;       // icons the whole app can make per day
+const GT_AI_SUGGEST_USER_DAY = 40;  // name and rank suggestions per person per day
+const GT_AI_SUGGEST_ALL_DAY = 400;
 
 function gt_ai_key() {
     $k = getenv('ANTHROPIC_API_KEY') ?: '';
@@ -27,20 +29,85 @@ function gt_migrate_14(PDO $pdo) {
     $pdo->exec('PRAGMA user_version = 14');
 }
 
+// v15: AI suggestions are counted apart from icons.
+function gt_migrate_15(PDO $pdo) {
+    $cols = array_column($pdo->query('PRAGMA table_info(ai_uses)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('kind', $cols, true)) $pdo->exec("ALTER TABLE ai_uses ADD COLUMN kind TEXT NOT NULL DEFAULT 'icon'");
+    $pdo->exec('PRAGMA user_version = 15');
+}
+
+// Daily limits: icons cost more, so they get fewer.
+function gt_ai_limit($uid, $kind) {
+    if (!gt_ai_ready()) gt_fail('AI help is not switched on yet.', 503);
+    $since = time() - 86400;
+    [$mine, $all] = $kind === 'icon' ? [GT_AI_PER_USER_DAY, GT_AI_ALL_DAY] : [GT_AI_SUGGEST_USER_DAY, GT_AI_SUGGEST_ALL_DAY];
+    if ((int)gt_val('SELECT COUNT(*) FROM ai_uses WHERE user_id = ? AND kind = ? AND at > ?', [$uid, $kind, $since]) >= $mine)
+        gt_fail('That is plenty of AI help for today. Try again tomorrow.', 429);
+    if ((int)gt_val('SELECT COUNT(*) FROM ai_uses WHERE kind = ? AND at > ?', [$kind, $since]) >= $all)
+        gt_fail('The AI is resting for today. Try again tomorrow.', 429);
+    gt_exec('INSERT INTO ai_uses (user_id, at, kind) VALUES (?, ?, ?)', [$uid, time(), $kind]);
+}
+
+function gt_ai_client() {
+    require_once __DIR__ . '/vendor/autoload.php';
+    @set_time_limit(150);
+    return new \Anthropic\Client(apiKey: gt_ai_key(), requestOptions: ['timeout' => 120.0, 'maxRetries' => 1]);
+}
+
+// "Suggest with AI" in the hero editor: hero names (with meter and tagline) or a rank ladder.
+function gt_ai_suggest($uid, $kind, array $h) {
+    if (getenv('GT_AI_FAKE') && in_array(PHP_SAPI, ['cli-server', 'cli'], true)) {
+        return $kind === 'ranks' ? ['ranks' => ['Spark', 'Kindling', 'Ember', 'Flame', 'Blaze', 'Bonfire', 'Wildfire', 'Inferno']]
+            : ['names' => [['name' => 'Iron Will', 'meter' => 'Iron Will Meter', 'tagline' => 'Lift heavy, stay steady.'], ['name' => 'The Summit', 'meter' => 'Summit Meter', 'tagline' => 'One more step up.'], ['name' => 'Night Owl', 'meter' => 'Focus Meter', 'tagline' => 'Quiet hours, big work.']]];
+    }
+    gt_ai_limit($uid, 'suggest');
+    $client = gt_ai_client();
+    $system = 'You help people set up "heroes" in Goal Hero, a goal tracker. A hero is a theme or role model a person levels up by keeping their goals. '
+        . 'Each hero has a name, a meter name (usually "<something> Meter"), a short tagline (under 60 characters), and a ladder of ranks from beginner to legend. '
+        . 'Be upbeat, short and family friendly. Reply with JSON only, no other text.';
+    $about = '';
+    foreach (['name' => 'Hero name', 'meter' => 'Meter', 'tagline' => 'Tagline', 'powers' => 'Powered by these goals and categories'] as $k => $label) {
+        if (($h[$k] ?? '') !== '') $about .= "$label: {$h[$k]}\n";
+    }
+    if ($kind === 'ranks') {
+        $ask = "Suggest 8 rank names for this hero, from first level to the top. Each 1 to 3 words. The last one should feel like the ultimate version of the hero.\n"
+            . 'Reply as {"ranks": ["...", ...]}' . "\n\n" . ($about ?: "No details yet.\n");
+    } else {
+        $ask = "Suggest 5 different heroes this person could create. Mix famous role models, fictional characters and original ideas that fit. "
+            . ($about !== '' ? "Use what they have so far as the starting point.\n" : "They haven't filled anything in yet, so give a varied set.\n")
+            . 'Reply as {"names": [{"name": "...", "meter": "...", "tagline": "..."}, ...]}' . "\n\n" . $about;
+    }
+    try {
+        $msg = $client->messages->create(model: GT_AI_MODEL, maxTokens: 1500, system: $system, messages: [['role' => 'user', 'content' => $ask]]);
+    } catch (\Throwable $e) {
+        error_log('Goal Hero AI suggest: ' . get_class($e) . ' ' . $e->getMessage());
+        gt_fail('The AI could not be reached. Try again in a minute.', 502);
+    }
+    $text = '';
+    foreach ($msg->content as $block) {
+        if ($block->type === 'text') $text .= $block->text;
+    }
+    $j = preg_match('/\{.*\}/s', $text, $m) ? json_decode($m[0], true) : null;
+    $clip = function ($v, $n) { return mb_substr(trim(preg_replace('/\s+/', ' ', (string)$v)), 0, $n); };
+    if ($kind === 'ranks') {
+        $r = array_values(array_filter(array_map(function ($x) use ($clip) { return $clip($x, 40); }, (array)($j['ranks'] ?? []))));
+        if (count($r) < 3) gt_fail('The AI suggestions did not come out right. Try again.', 502);
+        return ['ranks' => array_slice($r, 0, 12)];
+    }
+    $out = [];
+    foreach ((array)($j['names'] ?? []) as $x) {
+        if (!is_array($x) || $clip($x['name'] ?? '', 40) === '') continue;
+        $out[] = ['name' => $clip($x['name'], 40), 'meter' => $clip($x['meter'] ?? '', 40), 'tagline' => $clip($x['tagline'] ?? '', 80)];
+    }
+    if (!$out) gt_fail('The AI suggestions did not come out right. Try again.', 502);
+    return ['names' => array_slice($out, 0, 6)];
+}
+
 function gt_ai_icon($uid, array $h) {
     // Local testing only: a canned drawing instead of calling Claude.
     if (getenv('GT_AI_FAKE') && in_array(PHP_SAPI, ['cli-server', 'cli'], true)) return gt_svg_clean((string)file_get_contents(getenv('GT_AI_FAKE')));
-    if (!gt_ai_ready()) gt_fail('AI icons are not switched on yet.', 503);
-    $since = time() - 86400;
-    if ((int)gt_val('SELECT COUNT(*) FROM ai_uses WHERE user_id = ? AND at > ?', [$uid, $since]) >= GT_AI_PER_USER_DAY)
-        gt_fail('That is plenty of AI icons for today. Try again tomorrow.', 429);
-    if ((int)gt_val('SELECT COUNT(*) FROM ai_uses WHERE at > ?', [$since]) >= GT_AI_ALL_DAY)
-        gt_fail('The AI artist is resting for today. Try again tomorrow.', 429);
-    gt_exec('INSERT INTO ai_uses (user_id, at) VALUES (?, ?)', [$uid, time()]);
-
-    require_once __DIR__ . '/vendor/autoload.php';
-    @set_time_limit(150);
-    $client = new \Anthropic\Client(apiKey: gt_ai_key(), requestOptions: ['timeout' => 120.0, 'maxRetries' => 1]);
+    gt_ai_limit($uid, 'icon');
+    $client = gt_ai_client();
 
     $system = <<<TXT
 You are the icon artist for Goal Hero, a goal tracking app where each "hero" is a theme a person levels up by keeping their goals.

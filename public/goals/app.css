@@ -518,3 +518,12 @@ ol.steps li { margin-bottom: 6px; }
 .ai-row .btn { margin: 0 6px 6px 0; }
 .ai-note { margin: 2px 0 0; }
 @keyframes ai-pulse { 50% { opacity: .35; transform: scale(.94); } }
+
+.ai-sugg { margin: -6px 0 12px; }
+.ai-chips { display: grid; gap: 6px; margin-top: 6px; }
+.ai-chips:empty { display: none; }
+.ai-chip { text-align: left; padding: 8px 12px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); color: inherit; font: inherit; cursor: pointer; }
+.ai-chip b { display: block; }
+.ai-chip span { font-size: 13px; color: var(--muted); }
+.ai-chip.on { border-color: var(--gold); background: rgba(255,200,80,.1); }
+.field > span.row.between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

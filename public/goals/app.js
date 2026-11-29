@@ -1015,6 +1015,7 @@ function heroEditSheet(h) {
       <div class="row"><label class="field" style="width:84px"><span>Icon</span><input type="text" name="emoji" value="${esc(h.emoji)}" maxlength="16" style="text-align:center;font-size:24px"></label>
       <label class="field grow"><span>Hero name</span><input type="text" name="name" value="${esc(h.name)}" required maxlength="40" placeholder="e.g. Rocky Balboa"></label></div>
       <div class="row wrap" style="gap:6px;margin:-4px 0 14px"><span class="small muted">Or use custom art:</span>${['svg:christus', 'svg:agent', 'svg:tux', 'svg:car', 'svg:pistol'].map((k) => `<button type="button" class="icon-btn art-pick" data-act="emoji" data-e="${k}">${icon(k)}</button>`).join('')}</div>
+      <div class="ai-sugg"><button type="button" class="btn sm ghost" data-act="hero-suggest" data-kind="names">✨ Suggest hero ideas</button><div class="ai-chips"></div></div>
       <div class="ai-row"><div class="ai-prev ${h.art ? '' : 'empty'}">${h.art ? artImg(h.art) : '✨'}</div>
         <div class="grow"><button type="button" class="btn sm ai-btn" data-act="hero-ai">${h.art ? '✨ Make a new AI icon' : '✨ Have AI create my icon'}</button>
         <button type="button" class="btn sm ghost" data-act="hero-ai-clear" ${h.art ? '' : 'hidden'}>Use the icon above instead</button>
@@ -1024,7 +1025,7 @@ function heroEditSheet(h) {
       <label class="field"><span>Meter name</span><input type="text" name="meter" value="${esc(h.meter)}" maxlength="40" placeholder="e.g. Eye of the Tiger Meter"></label>
       <label class="field"><span>Tagline</span><input type="text" name="tagline" value="${esc(h.tagline)}" maxlength="80" placeholder="e.g. Going the distance."></label>
       <div class="row"><label class="field"><span>Glow color</span><input type="color" name="color" value="${esc(h.color)}"></label><label class="field"><span>Dark color</span><input type="color" name="color2" value="${esc(h.color2)}"></label></div>
-      <label class="field"><span>Ranks (one per line, a new one every 2 levels)</span><textarea name="ranks" rows="6">${esc(h.ranks.join('\n'))}</textarea></label>
+      <label class="field"><span class="row between">Ranks (one per line, a new one every 2 levels)<button type="button" class="btn sm ghost" data-act="hero-suggest" data-kind="ranks">✨ Suggest ranks</button></span><textarea name="ranks" rows="6">${esc(h.ranks.join('\n'))}</textarea></label>
       ${isNew ? `<div class="small muted" style="font-weight:700;margin-bottom:4px">WHAT POWERS IT</div>${mix}` : ''}
       <p class="err"></p>
       <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" ${isNew ? 'data-mixsave' : ''}>${isNew ? 'Create hero' : 'Save'}</button></div>
@@ -1657,6 +1658,44 @@ const ACTS = {
       el.disabled = false;
       prev.classList.remove('busy');
     }
+  },
+  async 'hero-suggest'(el) {
+    const f = el.closest('form');
+    const d = Object.fromEntries(new FormData(f));
+    const kind = el.dataset.kind;
+    const mixer = $('.mixer', f);
+    const hero = f.dataset.id ? S.heroes.find((x) => x.id === +f.dataset.id) : null;
+    const mix = mixer ? mixRead(mixer) : (hero ? hero.mix : []);
+    const powers = mix.map((m) => (m.goal_id ? (S.goals.find((g) => g.id === m.goal_id) || {}).title : (cat(m.category_id) || {}).name)).filter(Boolean);
+    const label = el.textContent;
+    el.disabled = true;
+    el.textContent = '✨ Thinking…';
+    $('.err', f).textContent = '';
+    try {
+      const r = await api('hero_ai_suggest', { kind, name: d.name, meter: d.meter, tagline: d.tagline, powers });
+      if (kind === 'ranks') {
+        f.elements.ranks.value = r.ranks.join('\n');
+        toast('Ranks filled in. Edit any you like.');
+      } else {
+        const box = $('.ai-chips', f);
+        box.innerHTML = r.names.map((n, i) => `<button type="button" class="ai-chip" data-act="hero-suggest-pick" data-i="${i}"><b>${esc(n.name)}</b><span>${esc(n.tagline)}</span></button>`).join('');
+        box.dataset.names = JSON.stringify(r.names);
+      }
+      el.textContent = kind === 'ranks' ? '✨ Suggest again' : '✨ More ideas';
+    } catch (e) {
+      $('.err', f).textContent = e.message;
+      el.textContent = label;
+    } finally {
+      el.disabled = false;
+    }
+  },
+  'hero-suggest-pick'(el) {
+    const f = el.closest('form');
+    const n = JSON.parse(el.closest('.ai-chips').dataset.names)[+el.dataset.i];
+    f.elements.name.value = n.name;
+    if (n.meter) f.elements.meter.value = n.meter;
+    if (n.tagline) f.elements.tagline.value = n.tagline;
+    $$('.ai-chip', f).forEach((b) => b.classList.toggle('on', b === el));
   },
   'hero-ai-clear'(el) {
     const f = el.closest('form');
