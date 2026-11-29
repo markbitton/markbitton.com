@@ -383,16 +383,26 @@ function renderToday() {
   animateRings();
 }
 
+const PERIOD_WORD = { daily: 'today', days: 'today', weekly: 'this week', monthly: 'this month', annual: 'this year' };
+function progressBar(g) {
+  if (g.target <= 1) return '';
+  const n = Math.min(g.count, g.target);
+  const inner = g.target <= 12
+    ? Array.from({ length: g.target }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')
+    : `<i class="on" style="flex:none;width:${(n / g.target) * 100}%"></i>`;
+  return `<div class="pips ${g.target > 12 ? 'bar' : ''}">${inner}</div>`;
+}
+
 function goalRow(g) {
   const c = cat(g.category_id);
   const multi = g.target > 1;
   const meta = c.parent_id ? [`${esc(c.emoji)} ${esc(c.name)}`, esc(g.label)] : [esc(g.label)];
-  if (multi) meta.push(`${g.count}/${g.target} done`);
+  if (multi) meta.push(`<b class="prog">${Math.min(g.count, g.target)} of ${g.target}</b> ${PERIOD_WORD[g.cadence] || ''}`);
   if (g.streak > 1) meta.push(`<span class="streak">🔥 ${g.streak}</span>`);
   if (g.snoozed && !g.done) meta.push('resting today');
   return `<div class="goal ${g.done ? 'done' : ''}" style="--cc:${esc(c.color)}">
-    <div class="grow"><div class="t">${esc(g.title)}</div><div class="meta">${meta.join('<span>·</span>')}</div></div>
-    <button class="check" data-act="tick" data-id="${g.id}" aria-label="${g.done ? 'Done' : 'Mark done'}">${g.done ? '✓' : multi && g.count ? `<span class="n">${g.count}/${g.target}</span>` : ''}</button>
+    <div class="grow"><div class="t">${esc(g.title)}</div><div class="meta">${meta.join('<span>·</span>')}</div>${progressBar(g)}</div>
+    <button class="check ${multi && !g.done ? 'multi' : ''}" style="--p:${multi ? Math.round((Math.min(g.count, g.target) / g.target) * 100) : 0}%" data-act="tick" data-id="${g.id}" aria-label="${g.done ? 'Done' : multi ? 'Log one more' : 'Mark done'}">${g.done ? '✓' : multi ? `<span class="n">${g.count}/${g.target}</span>` : ''}</button>
   </div>`;
 }
 
@@ -764,7 +774,7 @@ function renderGoals(tab) {
   const showCats = tab === 'categories';
   let body = '';
   const goalItem = (g, c) => `<div class="goal" style="--cc:${esc(c.color)}"><div class="grow"><div class="t">${esc(g.title)}</div>
-    <div class="meta"><span>${esc(g.label)}</span><span>·</span><span>${g.points} XP</span><span>·</span><span>${esc(g.reminder ? fmtSched(g.reminder) : 'Category check-ins')}</span></div></div>
+    <div class="meta"><span>${esc(g.label)}</span>${g.target > 1 ? `<span>·</span><span><b class="prog">${Math.min(g.count, g.target)} of ${g.target}</b> ${PERIOD_WORD[g.cadence] || ''}</span>` : ''}<span>·</span><span>${g.points} XP</span><span>·</span><span>${esc(g.reminder ? fmtSched(g.reminder) : 'Category check-ins')}</span></div>${progressBar(g)}</div>
     <button class="icon-btn" data-act="goal-edit" data-id="${g.id}" aria-label="Edit">✏️</button></div>`;
   const starterChips = (c) => {
     const st = (STARTERS[c.name] || []).filter(([t]) => !S.goals.some((g) => g.title === t));
