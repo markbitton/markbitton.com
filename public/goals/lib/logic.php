@@ -265,6 +265,7 @@ function gt_state($u) {
         $heroOut[] = [
             'id' => $hid, 'preset' => $h['preset'], 'name' => $h['name'], 'meter' => $h['meter'], 'emoji' => $h['emoji'], 'icon' => $h['icon'],
             'color' => $h['color'], 'color2' => $h['color2'], 'tagline' => $h['tagline'], 'ranks' => $ranks,
+            'icons' => $h['icons'] ? (json_decode($h['icons'], true) ?: null) : null,
             'mix' => $parts, 'xp' => $xp, 'charge' => round($charge, 3), 'top_category' => $top,
             'seen_level' => (int)$h['seen_level'], 'rank' => gt_rank($ranks, $lvl['level']),
         ] + $lvl;

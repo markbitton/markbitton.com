@@ -157,6 +157,13 @@ const ART = {
 };
 // An icon value of "svg:agent" cycles through the suit, the car and the pistol.
 const ART_SETS = { christus: ['christus'], agent: ['tux', 'car', 'pistol'], tux: ['tux'], car: ['car'], pistol: ['pistol'] };
+// A hero's picture for a level: evolving heroes get a new one at every level.
+function heroIconKey(h, level = h.level) {
+  if (!h.icons || !h.icons.length) return h.emoji;
+  return h.icons[Math.min(Math.max(1, level), h.icons.length) - 1];
+}
+function heroIcon(h, level = h.level) { return icon(heroIconKey(h, level)); }
+function isMaxed(h) { return !!(h.icons && h.icons.length && h.level >= h.icons.length); }
 function icon(v) {
   const m = /^svg:([a-z]+)$/.exec(v || '');
   if (!m || !ART_SETS[m[1]]) return esc(v);
@@ -240,7 +247,7 @@ function animateRings(root = document) {
 function heroCard(h) {
   const top = h.top_category ? cat(h.top_category) : null;
   return `<a class="hero" href="#/hero/${h.id}" style="${heroVars(h)}">
-    <div class="ring">${ringSvg(h, 'c')}<div class="mid"><div class="emoji">${icon(h.emoji)}</div><div class="lvl">LV <b>${h.level}</b></div></div></div>
+    <div class="ring">${ringSvg(h, 'c')}<div class="mid"><div class="emoji ${isMaxed(h) ? 'max' : ''}">${heroIcon(h)}</div><div class="lvl">LV <b>${h.level}</b></div></div></div>
     <div class="meter-name">${esc(h.meter || h.name)}</div>
     <div class="rank">${esc(h.rank.now)}</div>
     <div class="power"><div class="power-label"><span>Power</span><span>${Math.round(h.charge * 100)}%</span></div><div class="bar thin"><i style="width:0" data-w="${Math.round(h.charge * 100)}%"></i></div></div>
@@ -416,7 +423,7 @@ function ciStep(step, extra = {}) {
       inner = `<div class="center fade-in"><div class="xp-burst">+${r.xp} XP</div>
         ${r.bonus ? `<div class="chip" style="margin-top:10px">🔥 ${r.bonus}% streak bonus</div>` : ''}
         <div class="say" style="margin-top:18px">${esc(pick(SAY.yes))}</div>
-        <div class="mini-meters">${fed.map((h) => `<div class="mini-meter" style="${heroVars(h)}"><div class="row between"><span>${icon(h.emoji)} ${esc(h.meter || h.name)}</span><span class="muted">LV ${h.level}</span></div><div class="bar"><i style="width:0" data-w="${Math.round(heroProgress(h) * 100)}%"></i></div></div>`).join('')}</div></div>`;
+        <div class="mini-meters">${fed.map((h) => `<div class="mini-meter" style="${heroVars(h)}"><div class="row between"><span>${heroIcon(h)} ${esc(h.meter || h.name)}</span><span class="muted">LV ${h.level}</span></div><div class="bar"><i style="width:0" data-w="${Math.round(heroProgress(h) * 100)}%"></i></div></div>`).join('')}</div></div>`;
     } else if (r.answer === 'now') {
       inner = `<div class="center fade-in"><div class="big-emoji">🚀</div><div class="say">${esc(pick(SAY.now))}</div>
         <button class="btn good block" style="margin-top:24px" data-act="ci-done-now">✅ Done! I did it</button></div>`;
@@ -472,8 +479,13 @@ function runLevelQueue() {
   const el = document.createElement('div');
   el.className = 'levelup';
   el.style.cssText = heroVars(h);
-  el.innerHTML = `<div class="rays"></div><div class="inner"><div class="e">${icon(h.emoji)}</div><div class="lu">Level ${h.level}!</div>
-    <div class="who">${esc(h.meter || h.name)} leveled up</div>
+  const oldKey = heroIconKey(h, h.seen_level);
+  const newKey = heroIconKey(h, h.level);
+  const evolved = oldKey !== newKey;
+  el.innerHTML = `<div class="rays"></div><div class="inner">
+    ${evolved ? `<div class="evolve"><span class="old">${icon(oldKey)}</span><span class="arrow">➜</span><span class="e">${icon(newKey)}</span></div>` : `<div class="e">${icon(newKey)}</div>`}
+    <div class="lu">Level ${h.level}!</div>
+    <div class="who">${esc(h.meter || h.name)} leveled up${evolved ? ' and evolved' : ''}</div>
     ${newRank ? `<div class="newrank">New rank unlocked: ${esc(h.rank.now)}</div>` : `<div class="newrank">${esc(h.rank.now)}</div>`}
     <div class="tap">Tap to continue</div></div>`;
   document.body.appendChild(el);
@@ -566,7 +578,7 @@ function renderHero(id) {
   app.innerHTML = `
     <div class="row between" style="margin-bottom:12px"><a class="icon-btn" href="#/heroes" style="text-decoration:none">‹</a><button class="btn sm" data-act="hero-edit" data-id="${h.id}">✏️ Customize</button></div>
     <div class="hero hero-big" style="${heroVars(h)}">
-      <div class="ring">${ringSvg(h, 'b')}<div class="mid"><div class="emoji">${icon(h.emoji)}</div><div class="lvl">LEVEL <b>${h.level}</b></div></div></div>
+      <div class="ring">${ringSvg(h, 'b')}<div class="mid"><div class="emoji ${isMaxed(h) ? 'max' : ''}">${heroIcon(h)}</div><div class="lvl">LEVEL <b>${h.level}</b></div></div></div>
       <div class="meter-name">${esc(h.meter || h.name)}</div>
       <div class="rank" style="font-size:15px">${esc(h.rank.now)}</div>
       ${h.tagline ? `<div class="tagline">“${esc(h.tagline)}”</div>` : ''}
@@ -583,6 +595,12 @@ function renderHero(id) {
     <div class="section"><h2>Tune the mix</h2></div>
     <div class="card"><p class="small muted" style="margin-top:0">How much of each category's XP flows into this hero. Use 0% to leave a category out. Changing the mix recalculates the level from all your history.</p>
       ${mixRows}<button class="btn primary block" style="margin-top:10px" data-act="mix-save" data-id="${h.id}">Save mix</button></div>
+    ${h.icons && h.icons.length ? `<div class="section"><h2>Evolution</h2><span class="small muted">A new look every level</span></div>
+    <div class="card evo" style="${heroVars(h)}">${h.icons.map((k, i) => {
+      const lv = i + 1;
+      const st = h.level > lv && lv < h.icons.length ? 'got' : h.level >= lv ? 'now' : 'locked';
+      return `<div class="evo-step ${st}"><div class="evo-ic"><span>${icon(k)}</span></div><div class="evo-lv">${lv === h.icons.length ? `LV ${lv}+` : `LV ${lv}`}</div></div>`;
+    }).join('')}</div>` : ''}
     <div class="section"><h2>Rank ladder</h2></div>
     <div class="card" style="${heroVars(h)}"><ul class="ladder">${ladder}</ul></div>
     <button class="btn danger block" style="margin-top:22px" data-act="hero-remove" data-id="${h.id}">Retire this hero</button>`;
@@ -608,6 +626,7 @@ function heroEditSheet(h) {
       <div class="row"><label class="field" style="width:84px"><span>Icon</span><input type="text" name="emoji" value="${esc(h.emoji)}" maxlength="16" style="text-align:center;font-size:24px"></label>
       <label class="field grow"><span>Hero name</span><input type="text" name="name" value="${esc(h.name)}" required maxlength="40" placeholder="e.g. Rocky Balboa"></label></div>
       <div class="row wrap" style="gap:6px;margin:-4px 0 14px"><span class="small muted">Or use custom art:</span>${['svg:christus', 'svg:agent', 'svg:tux', 'svg:car', 'svg:pistol'].map((k) => `<button type="button" class="icon-btn art-pick" data-act="emoji" data-e="${k}">${icon(k)}</button>`).join('')}</div>
+      ${h.preset && CATALOG[h.preset] && CATALOG[h.preset].icons ? `<label class="row small" style="margin:-4px 0 14px;gap:8px"><input type="checkbox" name="evolve" ${h.icons ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--gold)"><span>New picture at every level (turn off to keep the icon above)</span></label>` : ''}
       <label class="field"><span>Meter name</span><input type="text" name="meter" value="${esc(h.meter)}" maxlength="40" placeholder="e.g. Eye of the Tiger Meter"></label>
       <label class="field"><span>Tagline</span><input type="text" name="tagline" value="${esc(h.tagline)}" maxlength="80" placeholder="e.g. Going the distance."></label>
       <div class="row"><label class="field"><span>Glow color</span><input type="color" name="color" value="${esc(h.color)}"></label><label class="field"><span>Dark color</span><input type="color" name="color2" value="${esc(h.color2)}"></label></div>
@@ -698,7 +717,7 @@ const EMOJIS = ['💪', '🧠', '💛', '🙏', '🔥', '💰', '🏃', '📚', 
 function catSheet(c) {
   const isNew = !c;
   c = c || { name: '', emoji: '⭐', color: '#38bdf8', reminder: { mode: 'times', times: ['19:00'] } };
-  const feeds = isNew ? '' : S.heroes.filter((h) => h.mix.some((m) => m.category_id === c.id)).map((h) => `${icon(h.emoji)} ${h.mix.find((m) => m.category_id === c.id).pct}%`).join(' · ');
+  const feeds = isNew ? '' : S.heroes.filter((h) => h.mix.some((m) => m.category_id === c.id)).map((h) => `${heroIcon(h)} ${h.mix.find((m) => m.category_id === c.id).pct}%`).join(' · ');
   sheet(`<h2>${isNew ? 'New category' : 'Edit category'}</h2>
     <form data-form="cat" data-id="${c.id || ''}">
       <div class="row"><label class="field" style="width:84px"><span>Icon</span><input type="text" name="emoji" value="${esc(c.emoji)}" maxlength="8" style="text-align:center;font-size:24px"></label>
@@ -734,7 +753,7 @@ function renderProgress() {
   for (const c of S.categories) weekXp += c.week_xp;
   const catRows = activeCats().map((c) => {
     const p = clamp((c.xp - c.floor) / Math.max(1, c.next - c.floor), 0, 1);
-    const feeds = S.heroes.filter((h) => h.mix.some((m) => m.category_id === c.id)).map((h) => icon(h.emoji)).join(' ');
+    const feeds = S.heroes.filter((h) => h.mix.some((m) => m.category_id === c.id)).map((h) => heroIcon(h)).join(' ');
     return `<div class="cat-meter" style="--c1:${esc(c.color)};--c2:${esc(c.color)}"><span class="e">${esc(c.emoji)}</span>
       <div><div class="row between"><b>${esc(c.name)}</b><span class="small muted">${c.xp.toLocaleString()} XP · +${c.week_xp} this week</span></div>
       <div class="bar" style="margin-top:6px"><i style="width:0" data-w="${Math.round(p * 100)}%"></i></div>
@@ -1109,7 +1128,7 @@ const FORMS = {
     rerender();
   },
   async hero(f, d) {
-    const payload = { id: f.dataset.id ? +f.dataset.id : null, name: d.name, meter: d.meter, emoji: d.emoji, color: d.color, color2: d.color2, tagline: d.tagline, ranks: d.ranks.split('\n') };
+    const payload = { evolve: !!(f.elements.evolve && f.elements.evolve.checked), id: f.dataset.id ? +f.dataset.id : null, name: d.name, meter: d.meter, emoji: d.emoji, color: d.color, color2: d.color2, tagline: d.tagline, ranks: d.ranks.split('\n') };
     if (f.dataset.id) payload.mix = S.heroes.find((h) => h.id === +f.dataset.id).mix;
     else payload.mix = $$('[data-mix]', f).map((i) => ({ category_id: +i.dataset.mix, pct: +i.value }));
     const r = await api('hero_save', payload);

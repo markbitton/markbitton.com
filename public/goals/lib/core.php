@@ -58,7 +58,8 @@ function db() {
 
 function gt_schema(PDO $pdo) {
     $ver = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
-    if ($ver === 1) gt_migrate_2($pdo);
+    if ($ver === 1) { gt_migrate_2($pdo); $ver = 2; }
+    if ($ver === 2) { gt_migrate_3($pdo); $ver = 3; }
     if ($ver >= 1) return;
     $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec("
@@ -143,6 +144,7 @@ function gt_schema(PDO $pdo) {
         color2 TEXT NOT NULL,
         tagline TEXT NOT NULL DEFAULT '',
         ranks TEXT NOT NULL,
+        icons TEXT,
         sort INTEGER NOT NULL DEFAULT 0,
         seen_level INTEGER NOT NULL DEFAULT 1,
         archived INTEGER NOT NULL DEFAULT 0
@@ -183,7 +185,7 @@ function gt_schema(PDO $pdo) {
     CREATE TABLE IF NOT EXISTS attempts (ip TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
     ");
-    $pdo->exec('PRAGMA user_version = 2');
+    $pdo->exec('PRAGMA user_version = 3');
 }
 
 // v2: custom art for Bond (suit, car, pistol; no martini) and a Christus statue for Jesus.
@@ -194,6 +196,15 @@ function gt_migrate_2(PDO $pdo) {
     $pdo->prepare("UPDATE heroes SET ranks = ? WHERE preset = 'bond' AND ranks LIKE '%Shaken Not Stirred%'")->execute([json_encode($cat['bond']['ranks'])]);
     $pdo->prepare("UPDATE heroes SET emoji = ? WHERE preset = 'jesus' AND emoji = '✝️'")->execute([$cat['jesus']['emoji']]);
     $pdo->exec('PRAGMA user_version = 2');
+}
+
+// v3: hero pictures that evolve at every level.
+function gt_migrate_3(PDO $pdo) {
+    $cols = array_column($pdo->query('PRAGMA table_info(heroes)')->fetchAll(), 'name');
+    if (!in_array('icons', $cols, true)) $pdo->exec('ALTER TABLE heroes ADD COLUMN icons TEXT');
+    $st = $pdo->prepare('UPDATE heroes SET icons = ? WHERE preset = ? AND icons IS NULL');
+    foreach (gt_hero_catalog() as $k => $h) $st->execute([json_encode($h['icons'], JSON_UNESCAPED_UNICODE), $k]);
+    $pdo->exec('PRAGMA user_version = 3');
 }
 
 function gt_meta($k, $v = null) {
@@ -241,8 +252,8 @@ function gt_add_preset_hero($uid, $key) {
     $cat = gt_hero_catalog()[$key] ?? null;
     if (!$cat) gt_fail('Unknown hero.');
     $sort = (int)gt_val('SELECT COALESCE(MAX(sort), -1) + 1 FROM heroes WHERE user_id = ?', [$uid]);
-    db()->prepare('INSERT INTO heroes (user_id, preset, name, meter, emoji, icon, color, color2, tagline, ranks, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-        ->execute([$uid, $key, $cat['name'], $cat['meter'], $cat['emoji'], $cat['icon'], $cat['color'], $cat['color2'], $cat['tagline'], json_encode($cat['ranks']), $sort]);
+    db()->prepare('INSERT INTO heroes (user_id, preset, name, meter, emoji, icon, color, color2, tagline, ranks, icons, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+        ->execute([$uid, $key, $cat['name'], $cat['meter'], $cat['emoji'], $cat['icon'], $cat['color'], $cat['color2'], $cat['tagline'], json_encode($cat['ranks']), json_encode($cat['icons'], JSON_UNESCAPED_UNICODE), $sort]);
     $hid = (int)db()->lastInsertId();
     $cats = [];
     foreach (gt_all('SELECT id, name FROM categories WHERE user_id = ? AND archived = 0', [$uid]) as $c) $cats[strtolower($c['name'])] = (int)$c['id'];

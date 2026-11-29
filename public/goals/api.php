@@ -227,6 +227,11 @@ try {
             $hid = (int)$in['id'];
             if (!gt_val('SELECT 1 FROM heroes WHERE id = ? AND user_id = ?', [$hid, $uid])) gt_fail('That hero is gone.', 404);
             gt_exec('UPDATE heroes SET name=?, meter=?, emoji=?, color=?, color2=?, tagline=?, ranks=? WHERE id=?', array_merge($vals, [$hid]));
+            // Evolving pictures: on for gallery heroes unless switched off.
+            $preset = gt_val('SELECT preset FROM heroes WHERE id = ?', [$hid]);
+            $cat = $preset ? (gt_hero_catalog()[$preset] ?? null) : null;
+            $icons = $cat && !empty($in['evolve']) ? json_encode($cat['icons'], JSON_UNESCAPED_UNICODE) : null;
+            gt_exec('UPDATE heroes SET icons = ? WHERE id = ?', [$icons, $hid]);
         } else {
             $sort = (int)gt_val('SELECT COALESCE(MAX(sort), -1) + 1 FROM heroes WHERE user_id = ?', [$uid]);
             gt_exec('INSERT INTO heroes (user_id, preset, name, meter, emoji, color, color2, tagline, ranks, icon, sort) VALUES (?,NULL,?,?,?,?,?,?,?,\'star\',?)', array_merge([$uid], $vals, [$sort]));
