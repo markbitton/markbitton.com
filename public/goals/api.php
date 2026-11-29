@@ -112,6 +112,40 @@ try {
         gt_start_session($uid);
         out(['ok' => true]);
 
+    // ---------- Sign up with a team code (no account needed yet) ----------
+    case 'team_info':
+        $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($in['code'] ?? '')));
+        $team = null;
+        if ($code !== '') {
+            gt_rate_check();
+            $t = gt_one('SELECT * FROM teams WHERE code = ?', [$code]);
+            if (!$t) { gt_rate_note(); gt_fail('No team has that code. Check it and try again.', 404); }
+            $team = ['name' => $t['name'], 'emoji' => $t['emoji'], 'code' => $t['code'],
+                'members' => (int)gt_val('SELECT COUNT(*) FROM team_members WHERE team_id = ?', [$t['id']])];
+        }
+        out(['team' => $team, 'catalog' => gt_hero_catalog_for('male'), 'catalog_f' => gt_hero_catalog_for('female')]);
+
+    case 'team_signup':
+        gt_rate_check();
+        $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($in['code'] ?? '')));
+        $t = $code !== '' ? gt_one('SELECT * FROM teams WHERE code = ?', [$code]) : null;
+        if (!$t) { gt_rate_note(); gt_fail('No team has that code. Check it and try again.', 404); }
+        $username = str_in($in, 'username', 32);
+        check_username($username);
+        $pw = (string)($in['password'] ?? '');
+        check_password($pw);
+        $name = str_in($in, 'name', 40) ?: $username;
+        $tz = gt_valid_tz($in['tz'] ?? '') ? $in['tz'] : GT_DEFAULT_TZ;
+        $gender = in_array($in['gender'] ?? '', ['male', 'female'], true) ? $in['gender'] : '';
+        gt_rate_note(); // count sign-ups too, so codes can't be used to mass-create accounts
+        gt_exec('INSERT INTO users (username, name, hash, tz, gender, created_at) VALUES (?, ?, ?, ?, ?, ?)', [$username, $name, password_hash($pw, PASSWORD_DEFAULT), $tz, $gender, date('c')]);
+        $uid = (int)db()->lastInsertId();
+        $keys = array_values(array_intersect((array)($in['heroes'] ?? []), array_keys(gt_hero_catalog())));
+        gt_setup_user($uid, $keys ?: gt_default_heroes());
+        gt_exec('INSERT OR IGNORE INTO team_members (team_id, user_id, joined_at) VALUES (?, ?, ?)', [$t['id'], $uid, date('c')]);
+        gt_start_session($uid);
+        out(['ok' => true, 'team' => $t['name']]);
+
     // ---------- Everything the app shows ----------
     case 'state':
         $u = need_user();

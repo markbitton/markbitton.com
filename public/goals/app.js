@@ -318,6 +318,11 @@ function render() {
   const r = route();
   closeSheet();
   if (r.name === 'join') return renderJoin(r.arg);
+  if (r.name === 'team-join') {
+    if (!S) return renderTeamSignup(r.arg || '');
+    if (r.arg) return joinTeamFromLink(r.arg);
+    location.hash = '#/team'; return;
+  }
   if (!S) { tabs.hidden = true; return renderLogin(); }
   if (S.user.must_change) { tabs.hidden = true; return renderFirstPassword(); }
   if (!S.user.onboarded) { tabs.hidden = true; return renderWelcome(); }
@@ -1308,7 +1313,7 @@ function renderLogin() {
       <label class="field"><span>Username</span><input type="text" name="username" autocomplete="username" autocapitalize="none" required></label>
       <label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>
       <p class="err"></p><button class="btn primary block">Sign in</button></form>
-    <p class="small muted center" style="margin-top:16px">Family member? Ask for an invite link.</p>
+    <div class="card center" style="margin-top:14px"><b>New here?</b><p class="small muted" style="margin:4px 0 10px">If someone gave you a team code, you can sign up with it.</p><a class="btn block" href="#/team-join/">Sign up with a team code</a></div>
     ${isStandalone() ? '' : '<button class="btn ghost block" style="margin-top:6px" data-act="install">📲 Install the app</button>'}</div>`;
 }
 
@@ -1348,6 +1353,45 @@ async function renderJoin(token) {
         <label class="field"><span>Password (8+ characters)</span><input type="password" name="password" autocomplete="new-password" required minlength="8"></label>
         <p class="err"></p><button class="btn primary block">Let's go</button></div>
     </form></div>`;
+}
+
+async function joinTeamFromLink(code) {
+  try {
+    const r = await api('team_join', { code });
+    TEAMS = r.teams;
+    toast(`You joined ${(teamById(r.id) || { name: 'the team' }).name}!`);
+  } catch (e) { toast(e.message); }
+  location.hash = '#/team';
+}
+async function renderTeamSignup(code) {
+  tabs.hidden = true;
+  app.innerHTML = `<div class="boot"><div class="boot-ring"></div></div>`;
+  let info;
+  try { info = await api('team_info', { code }); }
+  catch (e) { info = null; var bad = e.message; }
+  if (!info) { try { info = await api('team_info', { code: '' }); } catch (e) { app.innerHTML = `<div class="auth"><div class="note bad">${esc(e.message)}</div></div>`; return; } }
+  CATALOG = info.catalog;
+  joinInfo = info;
+  joinPicks = [];
+  const t = info.team;
+  app.innerHTML = `<div class="auth fade-in" style="max-width:560px"><img class="logo" src="icons/icon-192.png" alt="">
+    <h1>${t ? `Join ${esc(t.emoji)} ${esc(t.name)}` : 'Join a team'}</h1>
+    <p class="tag">${t ? `Make your Goal Hero account and you'll be on the team.` : 'Enter the team code you were given, pick your heroes and make your login.'}</p>
+    ${bad ? `<div class="note bad" style="margin-bottom:12px">${esc(bad)}</div>` : ''}
+    <form data-form="join" data-kind="team">
+      <div class="card"><label class="field" style="margin:0"><span>Team code</span><input type="text" name="code" required maxlength="12" value="${esc(t ? t.code : code)}" autocapitalize="characters" autocomplete="off" placeholder="ABC123" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800"></label></div>
+      <div class="section"><h2>1. Choose your heroes</h2><span class="small muted" id="pick-count">Pick up to 8</span></div>
+      <div class="seg" style="margin-bottom:12px"><button type="button" class="on" data-act="join-gender" data-g="male">His versions</button><button type="button" data-act="join-gender" data-g="female">Her versions</button></div>
+      <input type="hidden" name="gender" value="male">
+      <div id="join-gallery">${gallerySheet(true, joinPicks)}</div>
+      <div class="section"><h2>2. Your login</h2></div>
+      <div class="card">
+        <label class="field"><span>Your name</span><input type="text" name="name" maxlength="40" required></label>
+        <label class="field"><span>Username</span><input type="text" name="username" autocomplete="username" autocapitalize="none" required maxlength="32"></label>
+        <label class="field"><span>Password (8+ characters)</span><input type="password" name="password" autocomplete="new-password" required minlength="8"></label>
+        <p class="err"></p><button class="btn primary block">Join the team</button></div>
+    </form>
+    <p class="small muted center" style="margin-top:14px">Already have an account? <a href="#/">Sign in</a>, then go to Team › Join with a code.</p></div>`;
 }
 
 function renderFirstPassword() {
@@ -1448,7 +1492,7 @@ const ACTS = {
   'team-invite': async (el) => {
     const t = teamById(+el.dataset.id);
     const url = location.origin + location.pathname;
-    const text = `Join my team "${t.name}" on Goal Hero. Open ${url}, go to Team, tap "Join with a code" and enter ${t.code}.`;
+    const text = `Join my team "${t.name}" on Goal Hero: ${url}#/team-join/${t.code} (team code ${t.code})`;
     if (navigator.share) { try { await navigator.share({ title: 'Join my Goal Hero team', text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(text); toast('Invite copied. Paste it in a text.'); } catch (e) { toast(`Team code: ${t.code}`); }
   },
@@ -1601,7 +1645,13 @@ const FORMS = {
     syncPush();
   },
   async join(f, d) {
-    if (f.dataset.kind === 'invite') {
+    if (f.dataset.kind === 'team') {
+      if (!joinPicks.length) throw new Error('Pick at least one hero.');
+      let tz = 'America/Denver';
+      try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (e) { /* keep */ }
+      const r = await api('team_signup', { code: d.code, username: d.username, password: d.password, name: d.name, heroes: joinPicks, tz, gender: d.gender });
+      toast(`Welcome to ${r.team}!`);
+    } else if (f.dataset.kind === 'invite') {
       if (!joinPicks.length) throw new Error('Pick at least one hero.');
       let tz = 'America/Denver';
       try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (e) { /* keep */ }
