@@ -42,9 +42,9 @@ function gt_period_label($g) {
             $on = [];
             foreach ($names as $i => $n) if ((int)$g['days'] & (1 << $i)) $on[] = $n;
             return count($on) === 7 ? 'Every day' : implode(' · ', $on);
-        case 'weekly': return $t > 1 ? "$t× a week" : 'Weekly';
-        case 'monthly': return $t > 1 ? "$t× a month" : 'Monthly';
-        case 'annual': return $t > 1 ? "$t× a year" : 'This year';
+        case 'weekly': return $t > 1 ? "{$t}× a week" : 'Weekly';
+        case 'monthly': return $t > 1 ? "{$t}× a month" : 'Monthly';
+        case 'annual': return $t > 1 ? "{$t}× a year" : 'This year';
     }
     return '';
 }

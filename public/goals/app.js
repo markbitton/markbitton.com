@@ -52,15 +52,16 @@ const STARTERS = {
   Physical: [['Work out 30 minutes', 'daily'], ['10,000 steps', 'daily'], ['Lift weights', 'weekly', 3]],
   Mental: [['Read 20 pages', 'daily'], ['Learn something new', 'weekly', 2], ['No phone first hour', 'daily']],
   Emotional: [['Tell someone I appreciate them', 'daily'], ['Quality time with the kids', 'weekly', 3], ['Journal', 'daily']],
-  Spiritual: [['Prayer and scripture', 'daily'], ['Church', 'days', 1, 1], ['Gratitude list', 'daily']],
+  Spiritual: [['Prayer and scripture', 'daily'], ['Church', 'weekly'], ['Gratitude list', 'daily']],
   Connection: [['Date night', 'weekly']],
-  Romance: [['Date night', 'weekly'], ['Plan a surprise', 'monthly'], ['Love note or text', 'days', 1, 42]],
+  Romance: [['Date night', 'weekly'], ['Plan a surprise', 'monthly'], ['Love note or text', 'weekly', 2]],
   Sexuality: [['Intimate night together', 'weekly'], ['Plan a getaway', 'annual']],
   Communication: [['Phone-free evening together', 'weekly', 2], ['Ask about their day and really listen', 'daily']],
   Financial: [['Review the budget', 'weekly'], ['No impulse buys', 'daily'], ['Invest / save', 'monthly']],
 };
 
-const CADENCES = [['daily', 'Daily'], ['days', 'Days of week'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['annual', 'Yearly']];
+const CADENCES = [['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['annual', 'Yearly'], ['days', 'Pick days']];
+const PER = { weekly: 'week', monthly: 'month', annual: 'year' };
 const POINTS = { daily: 10, days: 15, weekly: 30, monthly: 80, annual: 300 };
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -793,7 +794,7 @@ function goalSheet(g, catId) {
       <label class="field"><span>How often</span></label>
       <div class="seg" data-cadence="${g.cadence}" style="margin-top:-8px">${CADENCES.map(([k, l]) => `<button type="button" class="${g.cadence === k ? 'on' : ''}" data-act="cadence" data-c="${k}">${l}</button>`).join('')}</div>
       <div class="days-row" ${g.cadence === 'days' ? '' : 'hidden'} style="margin-top:12px"><div class="daypick">${DAYS.map((d, i) => `<button type="button" class="${g.days & (1 << i) ? 'on' : ''}" data-act="day" data-i="${i}">${d}</button>`).join('')}</div></div>
-      <div class="target-row" ${['weekly', 'monthly', 'annual'].includes(g.cadence) ? '' : 'hidden'} style="margin-top:12px"><label class="field"><span>Times per period</span><input type="number" name="target" min="1" max="365" value="${g.target}"></label></div>
+      <div class="target-row times-row" ${PER[g.cadence] ? '' : 'hidden'}><input type="number" name="target" min="1" max="365" value="${g.target}" inputmode="numeric" aria-label="How many times"><span>times a <b class="per">${PER[g.cadence] || 'week'}</b>, any days you like</span></div>
       <div class="row" style="margin-top:12px"><label class="field grow"><span>XP each time</span><input type="number" name="points" min="1" max="5000" value="${g.points}"></label></div>
       <label class="field"><span>Why it matters (shown at check-in)</span><input type="text" name="why" value="${esc(g.why)}" maxlength="300" placeholder="Optional"></label>
       <label class="field"><span>Check-in notifications</span></label>
@@ -1140,7 +1141,8 @@ const ACTS = {
     seg.dataset.cadence = el.dataset.c;
     $$('button', seg).forEach((b) => b.classList.toggle('on', b === el));
     $('.days-row', f).hidden = el.dataset.c !== 'days';
-    $('.target-row', f).hidden = !['weekly', 'monthly', 'annual'].includes(el.dataset.c);
+    $('.target-row', f).hidden = !PER[el.dataset.c];
+    if (PER[el.dataset.c]) $('.per', f).textContent = PER[el.dataset.c];
     if (!f.dataset.id) $('[name=points]', f).value = POINTS[el.dataset.c];
   },
   day: (el) => el.classList.toggle('on'),
