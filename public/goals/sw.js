@@ -1,6 +1,6 @@
 // Goal Hero service worker: offline shell + check-in notifications.
-const VERSION = 'hero-goals-v16';
-const SHELL = ['./', 'index.html', 'app.css?v=16', 'app.js?v=16', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const VERSION = 'hero-goals-v17';
+const SHELL = ['./', 'index.html', 'app.css?v=17', 'app.js?v=17', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
