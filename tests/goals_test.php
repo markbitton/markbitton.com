@@ -131,6 +131,42 @@ $t = gt_teams_for(1)[0];
 eq('team score adds members', $t['total_xp'], $before);
 eq('team has 2 members', count($t['members']), 2);
 
+// Hero status: rises and falls with consistency over 90 days
+gt_exec("INSERT INTO users (username, name, hash, tz, created_at) VALUES ('stat', 'Stat', 'x', 'America/Denver', ?)", [date('c')]);
+$sid = (int)db()->lastInsertId();
+gt_setup_user($sid);
+$su = gt_one('SELECT * FROM users WHERE id = ?', [$sid]);
+$snow = gt_now($su);
+$sphys = (int)gt_val("SELECT id FROM categories WHERE user_id = ? AND name = 'Physical'", [$sid]);
+gt_exec("INSERT INTO goals (user_id, category_id, title, cadence, points, created_at) VALUES (?, ?, 'Pushups', 'daily', 10, ?)", [$sid, $sphys, $snow->modify('-200 days')->format('Y-m-d')]);
+$sg = (int)db()->lastInsertId();
+$logDays = function ($from, $to, $every = 1) use ($sid, $sg, $sphys, $snow) {
+    gt_exec('DELETE FROM completions WHERE goal_id = ?', [$sg]);
+    for ($b = $from; $b >= $to; $b--) {
+        if ($b % $every === 0) continue;
+        $d = $snow->modify("-$b days")->format('Y-m-d');
+        gt_exec('INSERT INTO completions (user_id, goal_id, category_id, day, period, xp, created_at) VALUES (?, ?, ?, ?, ?, 10, 0)', [$sid, $sg, $sphys, $d, $d]);
+    }
+};
+$st = function () use ($sid, $snow, $sphys) { return gt_category_status($sid, $snow)[$sphys]['status']; };
+$logDays(120, 1, 100000);
+eq('every day for 3+ months = full status', $st(), 1.0);
+$logDays(120, 1, 10);
+eq('90% of days = full status', $st() >= 0.99, true);
+$logDays(120, 1, 2);
+eq('half the days = about 55%', round($st(), 1), 0.6);
+$logDays(200, 91, 100000);
+eq('nothing for the last 90 days = zero', $st(), 0.0);
+$logDays(200, 46, 100000);
+eq('nothing for 45 days = about half', round($st(), 1), 0.5);
+gt_exec('DELETE FROM completions WHERE goal_id = ?', [$sg]);
+gt_exec('UPDATE goals SET created_at = ? WHERE id = ?', [$snow->modify('-30 days')->format('Y-m-d'), $sg]);
+$logDays(30, 1, 100000);
+eq('a perfect month is about a third of the way', round($st(), 1), 0.4);
+eq('levels run 1 to 10', [gt_status_level(0), gt_status_level(0.5), gt_status_level(0.999), gt_status_level(1)], [1, 5, 9, 10]);
+$rk = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+eq('top rank only at full status', [gt_status_rank($rk, 0.99)['now'], gt_status_rank($rk, 1.0)['now'], gt_status_rank($rk, 0)['now']], ['G', 'H', 'A']);
+
 array_map('unlink', glob("$dir/*"));
 @rmdir($dir);
 echo $fails ? "\n$fails failed\n" : "\nAll Hero Goals tests passed\n";

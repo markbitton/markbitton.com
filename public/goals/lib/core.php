@@ -5,6 +5,7 @@ require_once __DIR__ . '/heroes.php';
 require_once __DIR__ . '/logic.php';
 require_once __DIR__ . '/push.php';
 require_once __DIR__ . '/teams.php';
+require_once __DIR__ . '/status.php';
 
 function gt_is_https() {
     if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') return true;
@@ -66,6 +67,7 @@ function gt_schema(PDO $pdo) {
     if ($ver === 5) { gt_migrate_6($pdo); $ver = 6; }
     if ($ver === 6) { gt_migrate_7($pdo); $ver = 7; }
     if ($ver === 7) { gt_migrate_8($pdo); $ver = 8; }
+    if ($ver === 8) { $pdo->exec('UPDATE heroes SET seen_level = 1'); $pdo->exec('PRAGMA user_version = 9'); $ver = 9; } // levels now come from hero status
     if ($ver >= 1) return;
     $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec("
@@ -195,6 +197,7 @@ function gt_schema(PDO $pdo) {
     ");
     $pdo->exec('PRAGMA user_version = 7');
     gt_migrate_8($pdo);
+    $pdo->exec('PRAGMA user_version = 9');
 }
 
 // v2: custom art for Bond (suit, car, pistol; no martini) and a Christus statue for Jesus.

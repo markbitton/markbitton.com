@@ -431,3 +431,12 @@ button[disabled].primary { opacity: .45; cursor: not-allowed; }
 .switch.on i { transform: translateX(20px); }
 .check.static { cursor: default; }
 #tabs a { min-width: 0; }
+
+.up { color: #4ade80; font-weight: 800; }
+.down { color: #f87171; font-weight: 800; }
+.flat { color: var(--muted); }
+.status-bar { position: relative; overflow: visible; }
+.status-bar .tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: rgba(255,255,255,.55); border-radius: 2px; z-index: 1; }
+details.how { margin-top: 10px; }
+details.how summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--muted); }
+details.how p { margin: 6px 0 0; }

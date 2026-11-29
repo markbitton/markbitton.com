@@ -94,9 +94,18 @@ async function loadState() {
 function setState(s) {
   S = s;
   if (s.catalog) CATALOG = s.catalog;
+  const slipped = [];
   for (const h of S.heroes) {
     if (h.level > h.seen_level && !levelQueue.some((q) => q.id === h.id)) levelQueue.push(h);
+    if (h.level < h.seen_level) {
+      slipped.push(h);
+      api('hero_seen', { id: h.id, level: h.level }).catch(() => {});
+      h.seen_level = h.level;
+    }
   }
+  // Status slipped below a level: say so once, gently.
+  if (slipped.length === 1) setTimeout(() => toast(`${slipped[0].meter || slipped[0].name} slipped to level ${slipped[0].level}. Hit your goals to climb back.`), 800);
+  else if (slipped.length > 1) setTimeout(() => toast(`${slipped.length} heroes slipped a level. Hit your goals to climb back.`), 800);
   if (!$('.ci')) runLevelQueue();
 }
 
@@ -123,7 +132,12 @@ function fmtHM(hm) {
   const ap = h >= 12 ? 'PM' : 'AM';
   return `${((h + 11) % 12) + 1}${m ? ':' + String(m).padStart(2, '0') : ''} ${ap}`;
 }
-function heroProgress(h) { return clamp((h.xp - h.floor) / Math.max(1, h.next - h.floor), 0, 1); }
+function heroProgress(h) { return clamp(h.status || 0, 0, 1); }
+const pct = (x) => Math.round((x || 0) * 100);
+function trend(now, before) {
+  const d = Math.round(((now || 0) - (before || 0)) * 100);
+  return d > 0 ? `<span class="up">▲ ${d}%</span>` : d < 0 ? `<span class="down">▼ ${-d}%</span>` : '<span class="flat">steady</span>';
+}
 function heroVars(h) { return `--c1:${esc(h.color)};--c2:${esc(h.color2)}`; }
 
 
@@ -335,7 +349,7 @@ function heroCard(h, view = null) {
     <div class="meter-name">${esc(h.meter || h.name)}</div>
     <div class="rank">${esc(h.rank.now)}</div>
     <div class="power"><div class="power-label"><span>Power</span><span>${Math.round(h.charge * 100)}%</span></div><div class="bar thin"><i style="width:0" data-w="${Math.round(h.charge * 100)}%"></i></div></div>
-    <div class="fuel">${top && h.xp > 0 ? `Fueled most by ${esc(top.emoji)} ${esc(top.name)}` : `${h.next - h.xp} XP to level ${h.level + 1}`}</div>
+    <div class="fuel">Hero status <b>${pct(h.status)}%</b> · ${trend(h.status, h.status_week_ago)}</div>
   </${tag}>`;
 }
 
@@ -404,10 +418,9 @@ async function renderMember(id) {
   const me = id === S.user.id;
   const tops = v.categories.filter((c) => !c.parent_id);
   const catRows = tops.map((c) => {
-    const p = clamp((c.xp - c.floor) / Math.max(1, c.next - c.floor), 0, 1);
     return `<div class="cat-meter" style="--c1:${esc(c.color)};--c2:${esc(c.color)}"><span class="e">${esc(c.emoji)}</span>
-      <div><div class="row between"><b>${esc(c.name)}</b><span class="small muted">+${c.week_xp} this week</span></div>
-      <div class="bar" style="margin-top:6px"><i style="width:0" data-w="${Math.round(p * 100)}%"></i></div></div><span class="lv">LV ${c.level}</span></div>`;
+      <div><div class="row between"><b>${esc(c.name)}</b><span class="small muted">${trend(c.status, c.status_week_ago)}</span></div>
+      <div class="bar" style="margin-top:6px"><i style="width:0" data-w="${pct(c.status)}%"></i></div></div><span class="lv">${pct(c.status)}%</span></div>`;
   }).join('');
   const catOf = (id2) => v.categories.find((c) => c.id === id2) || { emoji: '•', color: '#888' };
   const goals = v.goals.map((g) => {
@@ -693,12 +706,10 @@ function runLevelQueue() {
     runLevelQueue();
   });
 }
-function rankFor(ranks, level) {
-  const i = Math.floor((Math.max(1, level) - 1) / 2);
-  if (!ranks.length) return `Level ${level}`;
-  if (i < ranks.length) return ranks[i];
-  return ranks[ranks.length - 1] + ' ' + '★'.repeat(Math.min(i - ranks.length + 1, 5));
-}
+const MAX_LEVEL = 10;
+function levelStatus(level) { return (level - 1) / (MAX_LEVEL - 1); }
+function rankIndexAt(status, n) { return n > 1 ? Math.min(n - 1, Math.floor(status * (n - 1) + 1e-9)) : 0; }
+function rankFor(ranks, level) { return ranks.length ? ranks[rankIndexAt(levelStatus(level), ranks.length)] : 'Hero'; }
 
 // ---------- Confetti ----------
 const cv = $('#confetti');
@@ -738,7 +749,7 @@ function renderHeroes() {
     <div class="hero-grid">${S.heroes.map(heroCard).join('')}
       <button class="hero" data-act="hero-add" style="--c1:#ffffff;--c2:#1a1d29;border-style:dashed"><div class="ring"><div class="mid"><div class="emoji">➕</div><div class="lvl">Add hero</div></div></div><div class="meter-name">New meter</div><div class="rank">Pick a hero or make one</div></button>
     </div>
-    <p class="small muted" style="margin-top:18px">Levels come from XP: every finished goal earns XP for its category, and each hero takes the share of each category you choose. Power is how strong you've been this week.</p>`;
+    <p class="small muted" style="margin-top:18px">Hero status is how consistently you've hit each hero's goals over the last 3 months (about 90% counts as full marks). It rises and falls every day, so keep showing up. Power is how you're doing this week.</p>`;
   animateRings();
 }
 
@@ -796,16 +807,19 @@ function renderHero(id) {
     const c = cat(m.category_id);
     return `<div style="width:${(m.pct / totalPct) * 100}%;background:${esc(c.color)};height:100%" title="${esc(c.name)}"></div>`;
   }).join('');
-  const contrib = h.mix.slice().sort((a, b) => b.xp - a.xp).map((m) => {
+  const contrib = h.mix.slice().sort((a, b) => b.pct - a.pct).map((m) => {
     const c = cat(m.category_id);
-    return `<div class="list-item"><span style="font-size:20px">${esc(c.emoji)}</span><div class="grow"><b>${esc(c.name)}</b> <span class="muted small">· ${m.pct}% of its XP</span></div><b>${m.xp.toLocaleString()} XP</b></div>`;
+    return `<div class="list-item"><span style="font-size:20px">${esc(c.emoji)}</span><div class="grow"><b>${esc(c.name)}</b> <span class="muted small">· ${m.pct}% share</span>
+      <div class="bar thin" style="margin-top:6px;--c1:${esc(c.color)};--c2:${esc(c.color)}"><i style="width:0" data-w="${pct(c.status)}%"></i></div></div><b>${pct(c.status)}%</b></div>`;
   }).join('');
+  const n = h.ranks.length;
   const ladder = h.ranks.map((r, i) => {
-    const lv = i * 2 + 1;
-    const got = h.level >= lv;
-    const now = got && (i === h.ranks.length - 1 || h.level < lv + 2);
-    return `<li class="${got ? 'got' : 'locked'} ${now ? 'now' : ''}"><span class="lv">LV ${lv}</span><span class="name grow">${esc(r)}</span><span>${got ? (now ? '⭐' : '✓') : '🔒'}</span></li>`;
+    const at = n > 1 ? i / (n - 1) : 0;
+    const got = h.status + 1e-9 >= at;
+    const now = got && rankIndexAt(h.status, n) === i;
+    return `<li class="${got ? 'got' : 'locked'} ${now ? 'now' : ''}"><span class="lv">${pct(at)}%</span><span class="name grow">${esc(r)}</span><span>${got ? (now ? '⭐' : '✓') : '🔒'}</span></li>`;
   }).join('');
+  const nextAt = h.level < MAX_LEVEL ? levelStatus(h.level + 1) : null;
   app.innerHTML = `
     <div class="row between" style="margin-bottom:12px"><a class="btn sm ghost" href="#/heroes" style="text-decoration:none">‹ All heroes</a><button class="btn sm" data-act="hero-edit" data-id="${h.id}">✏️ Customize</button></div>
     <div class="hero hero-big" style="${heroVars(h)}">
@@ -814,11 +828,12 @@ function renderHero(id) {
       <div class="rank" style="font-size:15px">${esc(h.rank.now)}</div>
       ${h.tagline ? `<div class="tagline">“${esc(h.tagline)}”</div>` : ''}
       <div style="margin-top:16px;text-align:left">
-        <div class="power-label"><span>XP to level ${h.level + 1}</span><span>${h.xp.toLocaleString()} / ${h.next.toLocaleString()}</span></div>
-        <div class="bar"><i style="width:0" data-w="${Math.round(heroProgress(h) * 100)}%"></i></div>
+        <div class="power-label"><span>Hero status</span><span>${pct(h.status)}% · ${trend(h.status, h.status_week_ago)}</span></div>
+        <div class="bar status-bar">${nextAt !== null ? `<b class="tick" style="left:${pct(nextAt)}%"></b>` : ''}<i style="width:0" data-w="${pct(h.status)}%"></i></div>
+        <p class="small muted" style="margin:6px 0 0">${nextAt !== null ? `Level ${h.level + 1} at ${pct(nextAt)}%` : 'Full hero status. Keep it up to keep it.'}${h.rank.next ? ` · <b style="color:var(--text)">${esc(h.rank.next)}</b> at ${pct(h.rank.next_status)}%` : ''}</p>
         <div class="power-label" style="margin-top:12px"><span>Power this week</span><span>${Math.round(h.charge * 100)}%</span></div>
         <div class="bar"><i style="width:0" data-w="${Math.round(h.charge * 100)}%"></i></div>
-        ${h.rank.next ? `<p class="small muted" style="margin:12px 0 0">Next rank: <b style="color:var(--text)">${esc(h.rank.next)}</b> at level ${h.rank.next_level}</p>` : ''}
+        <details class="how"><summary>How hero status works</summary><p class="small muted">Status is how consistently you've hit this hero's goals over the last 3 months. Hitting about 90% of them counts as full marks, so you don't need to be perfect. It rises every good day and slips every missed one: about 3 months of steady work takes you from zero to full hero, and about 3 months of nothing takes you back to zero.</p></details>
       </div>
     </div>
     ${h.icons && h.icons.length ? `<div class="section"><h2>Evolution</h2><span class="small muted">A new look every level</span></div>
@@ -826,14 +841,14 @@ function renderHero(id) {
       const lv = i + 1;
       const st = h.level > lv && lv < h.icons.length ? 'got' : h.level >= lv ? 'now' : 'locked';
       const lab = heroLabel(h, lv);
-      return `<div class="evo-step ${st}" ${st !== 'locked' && lab ? `data-act="say" data-msg="LV ${lv}: ${esc(lab)}"` : st === 'locked' ? `data-act="say" data-msg="Reach level ${lv} to unlock"` : ''}><div class="evo-ic"><span>${icon(k)}</span></div><div class="evo-lv">${lv === h.icons.length ? `LV ${lv}+` : `LV ${lv}`}</div></div>`;
+      return `<div class="evo-step ${st}" ${st !== 'locked' && lab ? `data-act="say" data-msg="LV ${lv}: ${esc(lab)}"` : st === 'locked' ? `data-act="say" data-msg="Reach level ${lv} to unlock"` : ''}><div class="evo-ic"><span>${icon(k)}</span></div><div class="evo-lv">LV ${lv}</div></div>`;
     }).join('')}${heroLabel(h) ? `<p class="small muted evo-cap">Current look: <b style="color:var(--text)">${esc(heroLabel(h))}</b> · tap any picture to see its name</p>` : ''}</div>` : ''}
     <div class="section"><h2>Rank ladder</h2></div>
     <div class="card" style="${heroVars(h)}"><ul class="ladder">${ladder}</ul></div>
-    <div class="section"><h2>What powers it</h2></div>
+    <div class="section"><h2>What powers it</h2><span class="small muted">Status of each category</span></div>
     <div class="card"><div style="display:flex;height:10px;border-radius:10px;overflow:hidden;margin-bottom:6px">${makeup}</div>${contrib || '<p class="muted">No categories yet.</p>'}</div>
     <details class="card tune"><summary><b>⚙️ Tune the mix</b><span class="small muted">Pick categories and their share</span></summary>
-      ${mixer(h)}<p class="small muted">Sub-categories count toward their main category. Saving recalculates the level from all your history.</p><button class="btn primary block" data-act="mix-save" data-mixsave data-id="${h.id}">Save mix</button></details>
+      ${mixer(h)}<p class="small muted">Sub-categories count toward their main category. Saving recalculates the status from your last 3 months.</p><button class="btn primary block" data-act="mix-save" data-mixsave data-id="${h.id}">Save mix</button></details>
     <button class="btn danger block" style="margin-top:22px" data-act="hero-remove" data-id="${h.id}">Retire this hero</button>`;
   mixUpdate($('.mixer', app));
   animateRings();
@@ -996,14 +1011,13 @@ function renderProgress() {
   }
   for (const c of S.categories) if (!c.parent_id) weekXp += c.week_xp;
   const catRows = topCats().map((c) => {
-    const p = clamp((c.xp - c.floor) / Math.max(1, c.next - c.floor), 0, 1);
     const feeds = S.heroes.filter((h) => h.mix.some((m) => m.category_id === c.id)).map((h) => heroIcon(h)).join(' ');
     return `<div class="cat-meter" style="--c1:${esc(c.color)};--c2:${esc(c.color)}"><span class="e">${esc(c.emoji)}</span>
-      <div><div class="row between"><b>${esc(c.name)}</b><span class="small muted">${c.xp.toLocaleString()} XP · +${c.week_xp} this week</span></div>
-      <div class="bar" style="margin-top:6px"><i style="width:0" data-w="${Math.round(p * 100)}%"></i></div>
-      <div class="small muted" style="margin-top:4px">Feeds ${feeds || 'no heroes yet'} · power ${Math.round(c.charge * 100)}%</div>
-      ${subsOf(c.id).map((x) => `<div class="sub-meter"><span>${esc(x.emoji)} ${esc(x.name)}</span><div class="bar thin grow"><i style="width:0" data-w="${c.xp ? Math.round((x.xp / c.xp) * 100) : 0}%"></i></div><span>${x.xp.toLocaleString()} XP</span></div>`).join('')}</div>
-      <span class="lv">LV ${c.level}</span></div>`;
+      <div><div class="row between"><b>${esc(c.name)}</b><span class="small muted">${trend(c.status, c.status_week_ago)}</span></div>
+      <div class="bar" style="margin-top:6px"><i style="width:0" data-w="${pct(c.status)}%"></i></div>
+      <div class="small muted" style="margin-top:4px">${c.recent !== null ? `Hit ${pct(c.recent)}% of goals this week · ` : ''}+${c.week_xp} XP · feeds ${feeds || 'no heroes yet'}</div>
+      ${subsOf(c.id).map((x) => `<div class="sub-meter"><span>${esc(x.emoji)} ${esc(x.name)}</span><div class="bar thin grow"><i style="width:0" data-w="${pct(x.status)}%"></i></div><span>${pct(x.status)}%</span></div>`).join('')}</div>
+      <span class="lv">${pct(c.status)}%</span></div>`;
   }).join('');
   const streaks = S.goals.filter((g) => g.streak > 0).sort((a, b) => b.streak - a.streak).slice(0, 5);
   app.innerHTML = `<div class="top"><div><h1>Progress</h1><div class="sub">The long game, one check at a time.</div></div></div>
@@ -1014,7 +1028,7 @@ function renderProgress() {
     </div>
     <div class="section"><h2>Last ${weeks} weeks</h2></div>
     <div class="card"><div class="heat">${cells}</div></div>
-    <div class="section"><h2>Categories</h2></div>
+    <div class="section"><h2>Category status</h2><span class="small muted">Last 3 months</span></div>
     <div class="card">${catRows}</div>
     ${streaks.length ? `<div class="section"><h2>Hot streaks</h2></div><div class="card">${streaks.map((g) => `<div class="list-item"><span>${esc(cat(g.category_id).emoji)}</span><div class="grow">${esc(g.title)}</div><b class="streak">🔥 ${g.streak}</b></div>`).join('')}</div>` : ''}`;
   animateRings();
@@ -1197,7 +1211,7 @@ function renderWelcome() {
   let tz = S.user.tz;
   try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (e) { /* keep */ }
   app.innerHTML = `<div class="auth fade-in" style="max-width:560px"><h1>Assemble your heroes</h1>
-    <p class="tag">Each goal you crush earns XP for its category. Your heroes take a share of each category and level up as you go.</p>
+    <p class="tag">Each goal you hit raises your heroes' status. Stay consistent for 3 months to reach full hero, but miss too much and they slip.</p>
     <div class="hero-grid">${S.heroes.map(heroCard).join('')}</div>
     <p class="small muted center" style="margin:12px 0 20px">You can swap heroes, tune their mix or create your own any time.</p>
     <form class="card" data-form="welcome">

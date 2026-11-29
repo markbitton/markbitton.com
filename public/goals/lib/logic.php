@@ -133,14 +133,12 @@ function gt_rollup(array $map, array $parents) {
 
 // Hero meters for a person: XP and levels, so we can tell when one levels up.
 function gt_hero_levels($uid) {
-    $catXp = [];
-    foreach (gt_all('SELECT category_id, SUM(xp) x FROM completions WHERE user_id = ? GROUP BY category_id', [$uid]) as $r) $catXp[(int)$r['category_id']] = (int)$r['x'];
-    $catXp = gt_rollup($catXp, gt_parents($uid));
+    $u = gt_one('SELECT * FROM users WHERE id = ?', [$uid]);
+    $cs = gt_category_status($uid, gt_now($u));
     $out = [];
-    foreach (gt_all('SELECT h.id, h.name, h.ranks FROM heroes h WHERE h.user_id = ? AND h.archived = 0', [$uid]) as $h) {
-        $xp = 0;
-        foreach (gt_all('SELECT category_id, pct FROM hero_mix WHERE hero_id = ?', [$h['id']]) as $m) $xp += ($catXp[(int)$m['category_id']] ?? 0) * $m['pct'] / 100;
-        $out[(int)$h['id']] = gt_level((int)round($xp))['level'];
+    foreach (gt_all('SELECT h.id FROM heroes h WHERE h.user_id = ? AND h.archived = 0', [$uid]) as $h) {
+        $mix = gt_all('SELECT category_id, pct FROM hero_mix WHERE hero_id = ?', [$h['id']]);
+        $out[(int)$h['id']] = gt_status_level(gt_hero_status($mix, $cs));
     }
     return $out;
 }
@@ -254,6 +252,7 @@ function gt_state($u) {
     $expected = gt_rollup($expected, $parents);
     $catOut = [];
     $momentum = [];
+    $cs = gt_category_status($uid, $now);
     foreach ($cats as $c) {
         $cid = (int)$c['id'];
         $xp = $catXp[$cid] ?? 0;
@@ -265,6 +264,7 @@ function gt_state($u) {
             'parent_id' => $c['parent_id'] ? (int)$c['parent_id'] : null, 'own_xp' => $ownXp[$cid] ?? 0,
             'reminder' => gt_reminder_decode($c['reminder']), 'archived' => (int)$c['archived'], 'sort' => (int)$c['sort'],
             'xp' => $xp, 'week_xp' => $wk, 'charge' => round($momentum[$cid], 3), 'shared' => (int)($c['shared'] ?? 1),
+            'status' => $cs[$cid]['status'] ?? 0, 'status_week_ago' => $cs[$cid]['week_ago'] ?? 0, 'recent' => $cs[$cid]['recent'] ?? null,
         ] + gt_level($xp);
     }
 
@@ -284,13 +284,16 @@ function gt_state($u) {
         }
         $xp = (int)round($xp);
         $ranks = json_decode($h['ranks'], true) ?: [];
-        $lvl = gt_level($xp);
+        $status = gt_hero_status($mixes[$hid] ?? [], $cs);
+        $level = gt_status_level($status);
+        $lvl = ['level' => $level, 'status' => round($status, 4), 'status_week_ago' => round(gt_hero_status($mixes[$hid] ?? [], $cs, 'week_ago'), 4),
+            'floor' => gt_level_status($level), 'next' => $level >= GT_MAX_LEVEL ? 1 : gt_level_status($level + 1)];
         $heroOut[] = [
             'id' => $hid, 'preset' => $h['preset'], 'name' => $h['name'], 'meter' => $h['meter'], 'emoji' => $h['emoji'], 'icon' => $h['icon'],
             'color' => $h['color'], 'color2' => $h['color2'], 'tagline' => $h['tagline'], 'ranks' => $ranks,
             'icons' => $h['icons'] ? (json_decode($h['icons'], true) ?: null) : null,
             'mix' => $parts, 'xp' => $xp, 'charge' => round($charge, 3), 'top_category' => $top,
-            'seen_level' => (int)$h['seen_level'], 'rank' => gt_rank($ranks, $lvl['level']),
+            'seen_level' => (int)$h['seen_level'], 'rank' => gt_status_rank($ranks, $status),
         ] + $lvl;
     }
 
