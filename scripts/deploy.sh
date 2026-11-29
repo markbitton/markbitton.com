@@ -225,6 +225,9 @@ for p in goals/lib/config.php goals/data/goals.sqlite goals/data/vapid.json; do
 done
 c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "https://$SITE_DOMAIN/goals/cron.php?key=$CRON_KEY" || echo 000)
 echo "goals/cron.php (with key) -> $c"
+say "Goal Hero push health (redacted)"
+curl -s --max-time 60 "https://$SITE_DOMAIN/goals/cron.php?key=$CRON_KEY&diag=1" | head -c 6000 || true
+echo
 gc=$(code "https://$GOALS_HOST/")
 if [ "$gc" = 200 ]; then
   say "Hero Goals: https://$GOALS_HOST/"
