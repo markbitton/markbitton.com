@@ -284,6 +284,13 @@ function route() {
 window.addEventListener('hashchange', () => render());
 
 async function boot() {
+  // Opening quote: shown on every launch; tap anywhere or wait to continue.
+  const sp = document.getElementById('splash');
+  if (sp) {
+    const go = () => { if (!sp.isConnected) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 600); };
+    sp.addEventListener('click', go);
+    setTimeout(go, 12000);
+  }
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
     navigator.serviceWorker.addEventListener('message', (e) => {

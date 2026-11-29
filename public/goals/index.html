@@ -17,10 +17,23 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=21">
+<link rel="stylesheet" href="app.css?v=22">
 </head>
 <body>
 <div id="bg" aria-hidden="true"></div>
+<div id="splash" role="dialog" aria-label="Press on">
+  <div class="sp-in">
+    <div class="sp-mark">PRESS ON</div>
+    <blockquote>
+      <p>Nothing in this world can take the place of persistence.</p>
+      <p>Talent will not; nothing is more common than unsuccessful men with talent. Genius will not; unrewarded genius is almost a proverb. Education will not; the world is full of educated derelicts.</p>
+      <p class="sp-big">Persistence and determination alone are omnipotent.</p>
+    </blockquote>
+    <div class="sp-who">Calvin Coolidge</div>
+    <button class="btn primary" id="sp-go">Press on ›</button>
+    <div class="sp-timer"><i></i></div>
+  </div>
+</div>
 <main id="app"><div class="boot"><div class="boot-ring"></div></div></main>
 <nav id="tabs" hidden>
   <a href="#/" data-tab="today"><span>⚡</span>Today</a>
@@ -33,6 +46,6 @@
 <div id="sheet-root"></div>
 <div id="toast-root" aria-live="polite"></div>
 <canvas id="confetti" aria-hidden="true"></canvas>
-<script src="app.js?v=21"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>
