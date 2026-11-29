@@ -50,7 +50,8 @@ eq('not quiet at 07:00', gt_in_quiet($u, $d->setTime(7, 0)), false);
 // A person, a goal, streaks, XP and hero levels
 gt_ensure_owner();
 $user = gt_one('SELECT * FROM users WHERE id = 1');
-eq('owner gets 6 categories', (int)gt_val('SELECT COUNT(*) FROM categories WHERE user_id = 1'), 6);
+eq('owner gets 6 main categories', (int)gt_val('SELECT COUNT(*) FROM categories WHERE user_id = 1 AND parent_id IS NULL'), 6);
+eq('Connection has 3 sub-categories', (int)gt_val("SELECT COUNT(*) FROM categories c JOIN categories p ON p.id = c.parent_id WHERE p.name = 'Connection'"), 3);
 eq('owner gets 6 heroes', (int)gt_val('SELECT COUNT(*) FROM heroes WHERE user_id = 1'), 6);
 $phys = (int)gt_val("SELECT id FROM categories WHERE name = 'Physical'");
 gt_exec('INSERT INTO goals (user_id, category_id, title, cadence, points, created_at) VALUES (1, ?, ?, ?, 10, ?)', [$phys, 'Run', 'daily', '2020-01-01']);

@@ -53,7 +53,10 @@ const STARTERS = {
   Mental: [['Read 20 pages', 'daily'], ['Learn something new', 'weekly', 2], ['No phone first hour', 'daily']],
   Emotional: [['Tell someone I appreciate them', 'daily'], ['Quality time with the kids', 'weekly', 3], ['Journal', 'daily']],
   Spiritual: [['Prayer and scripture', 'daily'], ['Church', 'days', 1, 1], ['Gratitude list', 'daily']],
-  Sexual: [['Date night', 'weekly'], ['Plan a surprise', 'monthly'], ['Phone-free evening together', 'weekly', 2]],
+  Connection: [['Date night', 'weekly']],
+  Romance: [['Date night', 'weekly'], ['Plan a surprise', 'monthly'], ['Love note or text', 'days', 1, 42]],
+  Sexuality: [['Intimate night together', 'weekly'], ['Plan a getaway', 'annual']],
+  Communication: [['Phone-free evening together', 'weekly', 2], ['Ask about their day and really listen', 'daily']],
   Financial: [['Review the budget', 'weekly'], ['No impulse buys', 'daily'], ['Invest / save', 'monthly']],
 };
 
@@ -100,6 +103,10 @@ function setState(s) {
 const cat = (id) => S.categories.find((c) => c.id === id) || { name: '?', emoji: '•', color: '#888' };
 const activeCats = () => S.categories.filter((c) => !c.archived);
 const goalById = (id) => S.goals.find((g) => g.id === id);
+const topCats = () => activeCats().filter((c) => !c.parent_id);
+const subsOf = (id) => activeCats().filter((c) => c.parent_id === id);
+const familyIds = (c) => [c.id, ...subsOf(c.id).map((x) => x.id)];
+const catPath = (c) => (c.parent_id ? `${cat(c.parent_id).name} › ${c.name}` : c.name);
 function fmtTime(ts) {
   try { return new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: S.user.tz }); }
   catch (e) { return new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
@@ -270,8 +277,9 @@ function renderToday() {
   if (!S.goals.length) {
     goalsHtml = `<div class="empty"><div style="font-size:40px">🎯</div><p>No goals yet. Your heroes are waiting for fuel.</p><a class="btn primary" href="#/goals">Add your first goals</a></div>`;
   } else {
-    for (const c of activeCats()) {
-      const gs = todays.filter((g) => g.category_id === c.id).sort((a, b) => a.done - b.done);
+    for (const c of topCats()) {
+      const ids = familyIds(c);
+      const gs = todays.filter((g) => ids.includes(g.category_id)).sort((a, b) => a.done - b.done);
       if (!gs.length) continue;
       goalsHtml += `<div class="cat-head"><i>${esc(c.emoji)}</i>${esc(c.name)}</div>` + gs.map(goalRow).join('');
     }
@@ -304,7 +312,7 @@ function renderToday() {
 function goalRow(g) {
   const c = cat(g.category_id);
   const multi = g.target > 1;
-  const meta = [esc(g.label)];
+  const meta = c.parent_id ? [`${esc(c.emoji)} ${esc(c.name)}`, esc(g.label)] : [esc(g.label)];
   if (multi) meta.push(`${g.count}/${g.target} done`);
   if (g.streak > 1) meta.push(`<span class="streak">🔥 ${g.streak}</span>`);
   if (g.snoozed && !g.done) meta.push('resting today');
@@ -391,7 +399,7 @@ function ciStep(step, extra = {}) {
     ? `${g.count} of ${g.target} done ${g.cadence === 'weekly' ? 'this week' : g.cadence === 'monthly' ? 'this month' : 'this year'}. Did you do another one?`
     : g.cadence === 'daily' || g.cadence === 'days' ? 'Have you done it today?'
     : g.cadence === 'weekly' ? 'Have you done it this week?' : g.cadence === 'monthly' ? 'Have you done it this month?' : 'Have you done it this year?';
-  const goalHead = `<div class="ask-goal"><span>${esc(c.emoji)}</span>${esc(c.name)}${item.kind === 'followup' ? ' · checking back in' : ''}</div><h2>${esc(g.title)}</h2>${g.why ? `<p class="muted" style="margin:6px 0 0">${esc(g.why)}</p>` : ''}`;
+  const goalHead = `<div class="ask-goal"><span>${esc(c.emoji)}</span>${esc(catPath(c))}${item.kind === 'followup' ? ' · checking back in' : ''}</div><h2>${esc(g.title)}</h2>${g.why ? `<p class="muted" style="margin:6px 0 0">${esc(g.why)}</p>` : ''}`;
 
   if (step === 'quote') {
     ciFrame(`<div class="fade-in"><div class="theme-tag">${esc(q.theme.toUpperCase())}</div>
@@ -554,7 +562,7 @@ function renderHeroes() {
 function renderHero(id) {
   const h = S.heroes.find((x) => x.id === id);
   if (!h) { location.hash = '#/heroes'; return; }
-  const mixRows = activeCats().map((c) => {
+  const mixRows = topCats().map((c) => {
     const m = h.mix.find((x) => x.category_id === c.id);
     return `<div class="mix-row"><span style="font-size:22px;text-align:center">${esc(c.emoji)}</span>
       <div><div class="small" style="font-weight:700">${esc(c.name)}</div><input type="range" min="0" max="100" step="5" value="${m ? m.pct : 0}" data-mix="${c.id}"></div>
@@ -593,7 +601,7 @@ function renderHero(id) {
     <div class="section"><h2>What powers it</h2></div>
     <div class="card"><div style="display:flex;height:10px;border-radius:10px;overflow:hidden;margin-bottom:6px">${makeup}</div>${contrib || '<p class="muted">No categories yet.</p>'}</div>
     <div class="section"><h2>Tune the mix</h2></div>
-    <div class="card"><p class="small muted" style="margin-top:0">How much of each category's XP flows into this hero. Use 0% to leave a category out. Changing the mix recalculates the level from all your history.</p>
+    <div class="card"><p class="small muted" style="margin-top:0">How much of each category's XP flows into this hero. Use 0% to leave a category out. Sub-categories count toward their main category. Changing the mix recalculates the level from all your history.</p>
       ${mixRows}<button class="btn primary block" style="margin-top:10px" data-act="mix-save" data-id="${h.id}">Save mix</button></div>
     ${h.icons && h.icons.length ? `<div class="section"><h2>Evolution</h2><span class="small muted">A new look every level</span></div>
     <div class="card evo" style="${heroVars(h)}">${h.icons.map((k, i) => {
@@ -617,7 +625,7 @@ function gallerySheet(selectMode = false, selected = []) {
 function heroEditSheet(h) {
   const isNew = !h;
   h = h || { name: '', meter: '', emoji: '⭐', color: '#38bdf8', color2: '#0b1640', tagline: '', ranks: ['Rookie', 'Contender', 'Challenger', 'Pro', 'All-Star', 'Champion', 'Hall of Famer', 'Legend'], mix: [] };
-  const mix = activeCats().map((c) => {
+  const mix = topCats().map((c) => {
     const m = h.mix.find((x) => x.category_id === c.id);
     return `<div class="mix-row"><span style="font-size:22px;text-align:center">${esc(c.emoji)}</span><div><div class="small" style="font-weight:700">${esc(c.name)}</div><input type="range" min="0" max="100" step="5" value="${m ? m.pct : 0}" data-mix="${c.id}"></div><span class="pct" data-pct="${c.id}">${m ? m.pct : 0}%</span></div>`;
   }).join('');
@@ -641,23 +649,32 @@ function heroEditSheet(h) {
 function renderGoals(tab) {
   const showCats = tab === 'categories';
   let body = '';
+  const goalItem = (g, c) => `<div class="goal" style="--cc:${esc(c.color)}"><div class="grow"><div class="t">${esc(g.title)}</div>
+    <div class="meta"><span>${esc(g.label)}</span><span>·</span><span>${g.points} XP</span><span>·</span><span>${esc(g.reminder ? fmtSched(g.reminder) : 'Category check-ins')}</span></div></div>
+    <button class="icon-btn" data-act="goal-edit" data-id="${g.id}" aria-label="Edit">✏️</button></div>`;
+  const starterChips = (c) => {
+    const st = (STARTERS[c.name] || []).filter(([t]) => !S.goals.some((g) => g.title === t));
+    if (!st.length || S.goals.some((g) => g.category_id === c.id)) return '';
+    return `<div class="row wrap" style="margin-bottom:8px">${st.map(([t, cad, target, days]) => `<button class="chip" style="cursor:pointer" data-act="starter" data-cat="${c.id}" data-t="${esc(t)}" data-cad="${cad}" data-target="${target || 1}" data-days="${days || 127}">+ ${esc(t)}</button>`).join('')}</div>`;
+  };
   if (!showCats) {
-    for (const c of activeCats()) {
-      const gs = S.goals.filter((g) => g.category_id === c.id);
-      const starters = (STARTERS[c.name] || []).filter(([t]) => !S.goals.some((g) => g.title === t));
+    for (const c of topCats()) {
+      const subs = subsOf(c.id);
       body += `<div class="cat-head"><i>${esc(c.emoji)}</i>${esc(c.name)} <span class="grow"></span><button class="btn sm ghost" data-act="goal-new" data-cat="${c.id}">+ Add</button></div>`;
-      body += gs.map((g) => `<div class="goal" style="--cc:${esc(c.color)}"><div class="grow"><div class="t">${esc(g.title)}</div>
-        <div class="meta"><span>${esc(g.label)}</span><span>·</span><span>${g.points} XP</span><span>·</span><span>${esc(g.reminder ? fmtSched(g.reminder) : 'Category check-ins')}</span></div></div>
-        <button class="icon-btn" data-act="goal-edit" data-id="${g.id}" aria-label="Edit">✏️</button></div>`).join('');
-      if (!gs.length && starters.length) {
-        body += `<div class="row wrap" style="margin-bottom:8px">${starters.map(([t, cad, target, days]) => `<button class="chip" style="cursor:pointer" data-act="starter" data-cat="${c.id}" data-t="${esc(t)}" data-cad="${cad}" data-target="${target || 1}" data-days="${days || 127}">+ ${esc(t)}</button>`).join('')}</div>`;
+      body += S.goals.filter((g) => g.category_id === c.id).map((g) => goalItem(g, c)).join('');
+      if (!subs.length) body += starterChips(c);
+      for (const sc of subs) {
+        body += `<div class="cat-head sub"><i>${esc(sc.emoji)}</i>${esc(sc.name)} <span class="grow"></span><button class="btn sm ghost" data-act="goal-new" data-cat="${sc.id}">+ Add</button></div>`;
+        body += `<div class="sub-goals">${S.goals.filter((g) => g.category_id === sc.id).map((g) => goalItem(g, sc)).join('')}${starterChips(sc)}</div>`;
       }
     }
   } else {
-    body = activeCats().map((c) => `<div class="goal" style="--cc:${esc(c.color)}"><span style="font-size:26px">${esc(c.emoji)}</span><div class="grow"><div class="t">${esc(c.name)}</div>
-      <div class="meta">${esc(fmtSched(c.reminder))} · ${S.goals.filter((g) => g.category_id === c.id).length} goals</div></div>
-      <button class="icon-btn" data-act="cat-edit" data-id="${c.id}" aria-label="Edit">✏️</button></div>`).join('');
-    body += `<button class="btn block" style="margin-top:8px" data-act="cat-new">+ New category</button>`;
+    const catItem = (c, sub) => `<div class="goal ${sub ? 'sub-cat' : ''}" style="--cc:${esc(c.color)}"><span style="font-size:${sub ? 20 : 26}px">${esc(c.emoji)}</span><div class="grow"><div class="t">${esc(c.name)}</div>
+      <div class="meta">${esc(sub && !c.reminder ? `Uses ${cat(c.parent_id).name}'s check-ins` : fmtSched(c.reminder))} · ${S.goals.filter((g) => g.category_id === c.id).length} goals</div></div>
+      <button class="icon-btn" data-act="cat-edit" data-id="${c.id}" aria-label="Edit">✏️</button></div>`;
+    body = topCats().map((c) => catItem(c, false) + subsOf(c.id).map((x) => catItem(x, true)).join('')
+      + `<button class="btn sm ghost sub-add" data-act="cat-new" data-parent="${c.id}">+ Sub-category in ${esc(c.name)}</button>`).join('');
+    body += `<button class="btn block" style="margin-top:12px" data-act="cat-new">+ New main category</button>`;
     const arch = S.categories.filter((c) => c.archived);
     if (arch.length) body += `<div class="cat-head">Archived</div>` + arch.map((c) => `<div class="goal"><span>${esc(c.emoji)}</span><div class="grow t">${esc(c.name)}</div><button class="btn sm" data-act="cat-restore" data-id="${c.id}">Restore</button></div>`).join('');
   }
@@ -670,7 +687,7 @@ function schedEditor(r, allowInherit) {
   const mode = r === null ? 'inherit' : (r.mode || 'off');
   const times = r && r.mode === 'times' ? r.times : ['19:00'];
   const every = r && r.mode === 'every' ? r : { every: 3, from: '09:00', to: '20:00' };
-  const opts = (allowInherit ? [['inherit', 'Category\'s']] : []).concat([['times', 'At set times'], ['every', 'Every few hours'], ['off', 'Off']]);
+  const opts = (allowInherit ? [['inherit', typeof allowInherit === 'string' ? allowInherit : 'Category\'s']] : []).concat([['times', 'At set times'], ['every', 'Every few hours'], ['off', 'Off']]);
   return `<div class="sched" data-mode="${mode}">
     <div class="seg">${opts.map(([k, l]) => `<button type="button" class="${mode === k ? 'on' : ''}" data-act="sched-mode" data-m="${k}">${l}</button>`).join('')}</div>
     <div class="sched-times" ${mode === 'times' ? '' : 'hidden'} style="margin-top:10px">
@@ -698,7 +715,7 @@ function goalSheet(g, catId) {
   sheet(`<h2>${isNew ? 'New goal' : 'Edit goal'}</h2>
     <form data-form="goal" data-id="${g.id || ''}">
       <label class="field"><span>Goal</span><input type="text" name="title" value="${esc(g.title)}" required maxlength="120" placeholder="e.g. Work out 30 minutes"></label>
-      <label class="field"><span>Category</span><select name="category_id">${activeCats().map((c) => `<option value="${c.id}" ${c.id === g.category_id ? 'selected' : ''}>${esc(c.emoji)} ${esc(c.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>Category</span><select name="category_id">${topCats().map((c) => [c, ...subsOf(c.id)].map((x) => `<option value="${x.id}" ${x.id === g.category_id ? 'selected' : ''}>${x.parent_id ? '\u00a0\u00a0\u00a0↳ ' : ''}${esc(x.emoji)} ${esc(x.name)}</option>`).join('')).join('')}</select></label>
       <label class="field"><span>How often</span></label>
       <div class="seg" data-cadence="${g.cadence}" style="margin-top:-8px">${CADENCES.map(([k, l]) => `<button type="button" class="${g.cadence === k ? 'on' : ''}" data-act="cadence" data-c="${k}">${l}</button>`).join('')}</div>
       <div class="days-row" ${g.cadence === 'days' ? '' : 'hidden'} style="margin-top:12px"><div class="daypick">${DAYS.map((d, i) => `<button type="button" class="${g.days & (1 << i) ? 'on' : ''}" data-act="day" data-i="${i}">${d}</button>`).join('')}</div></div>
@@ -714,9 +731,12 @@ function goalSheet(g, catId) {
 }
 
 const EMOJIS = ['💪', '🧠', '💛', '🙏', '🔥', '💰', '🏃', '📚', '🥗', '😴', '👨‍👩‍👧‍👦', '🎨', '🎸', '🏡', '🧘', '❤️', '🌱', '⭐'];
-function catSheet(c) {
+function catSheet(c, parentId = null) {
   const isNew = !c;
-  c = c || { name: '', emoji: '⭐', color: '#38bdf8', reminder: { mode: 'times', times: ['19:00'] } };
+  if (!c && parentId) { const p = cat(parentId); c = { name: '', emoji: '⭐', color: p.color, parent_id: parentId, reminder: null }; }
+  c = c || { name: '', emoji: '⭐', color: '#38bdf8', parent_id: null, reminder: { mode: 'times', times: ['19:00'] } };
+  const hasSubs = !isNew && subsOf(c.id).length > 0;
+  const parentSel = hasSubs ? '' : `<label class="field"><span>Part of</span><select name="parent_id"><option value="">Nothing, it's a main category</option>${topCats().filter((x) => x.id !== c.id).map((x) => `<option value="${x.id}" ${x.id === c.parent_id ? 'selected' : ''}>${esc(x.emoji)} ${esc(x.name)}</option>`).join('')}</select></label>`;
   const feeds = isNew ? '' : S.heroes.filter((h) => h.mix.some((m) => m.category_id === c.id)).map((h) => `${heroIcon(h)} ${h.mix.find((m) => m.category_id === c.id).pct}%`).join(' · ');
   sheet(`<h2>${isNew ? 'New category' : 'Edit category'}</h2>
     <form data-form="cat" data-id="${c.id || ''}">
@@ -724,10 +744,12 @@ function catSheet(c) {
       <label class="field grow"><span>Name</span><input type="text" name="name" value="${esc(c.name)}" required maxlength="40" placeholder="e.g. Family"></label>
       <label class="field"><span>Color</span><input type="color" name="color" value="${esc(c.color)}"></label></div>
       <div class="row wrap" style="gap:6px;margin:-4px 0 14px">${EMOJIS.map((e) => `<button type="button" class="icon-btn" data-act="emoji" data-e="${e}">${e}</button>`).join('')}</div>
+      ${parentSel}
+      ${c.parent_id ? '<p class="small muted" style="margin-top:-6px">Its XP counts toward the main category, so every hero that main category feeds grows too.</p>' : ''}
       <label class="field"><span>Check-in notifications for its goals</span></label>
-      <div style="margin-top:-8px">${schedEditor(c.reminder || { mode: 'off' }, false)}</div>
+      <div style="margin-top:-8px">${schedEditor(c.parent_id ? (c.reminder || null) : (c.reminder || { mode: 'off' }), c.parent_id ? 'Main category\'s' : false)}</div>
       <p class="small muted">Goals in this category use this unless you give a goal its own times. Several goals due at once come as one notification.</p>
-      ${feeds ? `<p class="small muted">Feeds: ${feeds}. Change that on each hero's page.</p>` : isNew ? '<p class="small muted">After you add it, give it a share in your heroes (Heroes › a hero › Tune the mix).</p>' : ''}
+      ${feeds ? `<p class="small muted">Feeds: ${feeds}. Change that on each hero's page.</p>` : isNew && !c.parent_id ? '<p class="small muted">After you add it, give it a share in your heroes (Heroes › a hero › Tune the mix).</p>' : ''}
       <p class="err"></p>
       <div class="actions">${isNew ? '<button type="button" class="btn" data-close>Cancel</button>' : `<button type="button" class="btn danger" data-act="cat-archive" data-id="${c.id}">Archive</button>`}<button class="btn primary">${isNew ? 'Add category' : 'Save'}</button></div>
     </form>`);
@@ -750,14 +772,15 @@ function renderProgress() {
     const a = n ? 0.25 + 0.75 * (n / max) : 0;
     cells += `<i title="${key}: ${n}" style="${n ? `background:rgba(255,201,77,${a.toFixed(2)})` : ''}"></i>`;
   }
-  for (const c of S.categories) weekXp += c.week_xp;
-  const catRows = activeCats().map((c) => {
+  for (const c of S.categories) if (!c.parent_id) weekXp += c.week_xp;
+  const catRows = topCats().map((c) => {
     const p = clamp((c.xp - c.floor) / Math.max(1, c.next - c.floor), 0, 1);
     const feeds = S.heroes.filter((h) => h.mix.some((m) => m.category_id === c.id)).map((h) => heroIcon(h)).join(' ');
     return `<div class="cat-meter" style="--c1:${esc(c.color)};--c2:${esc(c.color)}"><span class="e">${esc(c.emoji)}</span>
       <div><div class="row between"><b>${esc(c.name)}</b><span class="small muted">${c.xp.toLocaleString()} XP · +${c.week_xp} this week</span></div>
       <div class="bar" style="margin-top:6px"><i style="width:0" data-w="${Math.round(p * 100)}%"></i></div>
-      <div class="small muted" style="margin-top:4px">Feeds ${feeds || 'no heroes yet'} · power ${Math.round(c.charge * 100)}%</div></div>
+      <div class="small muted" style="margin-top:4px">Feeds ${feeds || 'no heroes yet'} · power ${Math.round(c.charge * 100)}%</div>
+      ${subsOf(c.id).map((x) => `<div class="sub-meter"><span>${esc(x.emoji)} ${esc(x.name)}</span><div class="bar thin grow"><i style="width:0" data-w="${c.xp ? Math.round((x.xp / c.xp) * 100) : 0}%"></i></div><span>${x.xp.toLocaleString()} XP</span></div>`).join('')}</div>
       <span class="lv">LV ${c.level}</span></div>`;
   }).join('');
   const streaks = S.goals.filter((g) => g.streak > 0).sort((a, b) => b.streak - a.streak).slice(0, 5);
@@ -1042,7 +1065,7 @@ const ACTS = {
   },
   'time-add': (el) => { const box = $('.times', el.closest('.sched-times')); box.insertAdjacentHTML('beforeend', timeInput('12:00')); },
   'time-del': (el) => el.parentElement.remove(),
-  'cat-new': () => catSheet(null),
+  'cat-new': (el) => catSheet(null, el.dataset.parent ? +el.dataset.parent : null),
   'cat-edit': (el) => catSheet(cat(+el.dataset.id)),
   'cat-archive': async (el) => { closeSheet(); try { await api('category_archive', { id: +el.dataset.id }); toast('Category archived'); rerender(); } catch (e) { toast(e.message); } },
   'cat-restore': async (el) => { try { await api('category_archive', { id: +el.dataset.id, restore: 1 }); rerender(); } catch (e) { toast(e.message); } },
@@ -1123,7 +1146,7 @@ const FORMS = {
     rerender();
   },
   async cat(f, d) {
-    await api('category_save', { id: f.dataset.id ? +f.dataset.id : null, name: d.name, emoji: d.emoji, color: d.color, reminder: readSched(f) });
+    await api('category_save', { id: f.dataset.id ? +f.dataset.id : null, parent_id: d.parent_id ? +d.parent_id : null, name: d.name, emoji: d.emoji, color: d.color, reminder: readSched(f) });
     closeSheet();
     rerender();
   },

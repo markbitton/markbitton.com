@@ -185,13 +185,20 @@ try {
         if ($name === '') gt_fail('Give the category a name.');
         $emoji = str_in($in, 'emoji', 16) ?: '⭐';
         $color = color_in($in['color'] ?? '', '#38bdf8');
-        $rem = json_encode(gt_reminder_clean($in['reminder'] ?? ['mode' => 'off']));
+        $parent = (int)($in['parent_id'] ?? 0) ?: null;
+        $selfId = (int)($in['id'] ?? 0);
+        if ($parent) {
+            if ($parent === $selfId || !gt_val('SELECT 1 FROM categories WHERE id = ? AND user_id = ? AND parent_id IS NULL AND archived = 0', [$parent, $uid])) gt_fail('Pick a main category to put this under.');
+            if ($selfId && gt_val('SELECT 1 FROM categories WHERE parent_id = ? AND archived = 0', [$selfId])) gt_fail('This category has its own sub-categories, so it can\'t go under another one.');
+        }
+        // A sub-category with no schedule of its own uses its parent's.
+        $rem = $parent && (($in['reminder'] ?? null) === null) ? null : json_encode(gt_reminder_clean($in['reminder'] ?? ['mode' => 'off']));
         if (gt_val('SELECT 1 FROM categories WHERE user_id = ? AND lower(name) = lower(?) AND id != ? AND archived = 0', [$uid, $name, (int)($in['id'] ?? 0)])) gt_fail('You already have a category with that name.');
         if (!empty($in['id'])) {
-            if (!gt_exec('UPDATE categories SET name=?, emoji=?, color=?, reminder=? WHERE id=? AND user_id=?', [$name, $emoji, $color, $rem, (int)$in['id'], $uid])) gt_fail('That category is gone.', 404);
+            if (!gt_exec('UPDATE categories SET name=?, emoji=?, color=?, reminder=?, parent_id=? WHERE id=? AND user_id=?', [$name, $emoji, $color, $rem, $parent, (int)$in['id'], $uid])) gt_fail('That category is gone.', 404);
         } else {
             $sort = (int)gt_val('SELECT COALESCE(MAX(sort), -1) + 1 FROM categories WHERE user_id = ?', [$uid]);
-            gt_exec('INSERT INTO categories (user_id, name, emoji, color, reminder, sort) VALUES (?,?,?,?,?,?)', [$uid, $name, $emoji, $color, $rem, $sort]);
+            gt_exec('INSERT INTO categories (user_id, name, emoji, color, reminder, sort, parent_id) VALUES (?,?,?,?,?,?,?)', [$uid, $name, $emoji, $color, $rem, $sort, $parent]);
         }
         out(['state' => gt_state($u)]);
 
@@ -200,6 +207,7 @@ try {
         $cid = (int)($in['id'] ?? 0);
         $on = empty($in['restore']) ? 1 : 0;
         if ($on && gt_val('SELECT COUNT(*) FROM goals WHERE category_id = ? AND archived = 0', [$cid])) gt_fail('Move or remove the goals in this category first.');
+        if ($on && gt_val('SELECT COUNT(*) FROM categories WHERE parent_id = ? AND archived = 0', [$cid])) gt_fail('Archive or move its sub-categories first.');
         gt_exec('UPDATE categories SET archived = ? WHERE id = ? AND user_id = ?', [$on, $cid, $u['id']]);
         out(['state' => gt_state($u)]);
 

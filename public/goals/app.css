@@ -354,3 +354,11 @@ code { background: rgba(255,255,255,.08); padding: 1px 6px; border-radius: 6px; 
 .levelup .evolve .e { animation-delay: .35s; animation-fill-mode: both; }
 .levelup .evolve .old .hi, .levelup .evolve .old .hi-cycle { width: 1.25em; height: 1.25em; }
 .evo-ic > span { display: inline-block; line-height: 1; }
+
+/* Sub-categories */
+.cat-head.sub { margin: 10px 0 6px 14px; font-size: 12px; }
+.sub-goals { margin-left: 14px; }
+.goal.sub-cat { margin-left: 22px; padding-top: 9px; padding-bottom: 9px; }
+.sub-add { margin: -2px 0 10px 22px; }
+.sub-meter { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); margin-top: 6px; }
+.sub-meter > span:first-child { width: 112px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

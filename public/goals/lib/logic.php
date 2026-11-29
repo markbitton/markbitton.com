@@ -116,10 +116,25 @@ function gt_goal($uid, $gid) {
     return $g;
 }
 
+// Sub-categories count toward their parent: add each child's numbers to it.
+function gt_parents($uid) {
+    $p = [];
+    foreach (gt_all('SELECT id, parent_id FROM categories WHERE user_id = ? AND parent_id IS NOT NULL', [$uid]) as $r) $p[(int)$r['id']] = (int)$r['parent_id'];
+    return $p;
+}
+function gt_rollup(array $map, array $parents) {
+    $out = $map;
+    foreach ($parents as $child => $parent) {
+        if (isset($map[$child])) $out[$parent] = ($out[$parent] ?? 0) + $map[$child];
+    }
+    return $out;
+}
+
 // Hero meters for a person: XP and levels, so we can tell when one levels up.
 function gt_hero_levels($uid) {
     $catXp = [];
     foreach (gt_all('SELECT category_id, SUM(xp) x FROM completions WHERE user_id = ? GROUP BY category_id', [$uid]) as $r) $catXp[(int)$r['category_id']] = (int)$r['x'];
+    $catXp = gt_rollup($catXp, gt_parents($uid));
     $out = [];
     foreach (gt_all('SELECT h.id, h.name, h.ranks FROM heroes h WHERE h.user_id = ? AND h.archived = 0', [$uid]) as $h) {
         $xp = 0;
@@ -230,6 +245,12 @@ function gt_state($u) {
         ];
     }
 
+    $totalXp = array_sum($catXp);
+    $parents = gt_parents($uid);
+    $ownXp = $catXp;
+    $catXp = gt_rollup($catXp, $parents);
+    $catWeek = gt_rollup($catWeek, $parents);
+    $expected = gt_rollup($expected, $parents);
     $catOut = [];
     $momentum = [];
     foreach ($cats as $c) {
@@ -240,6 +261,7 @@ function gt_state($u) {
         $momentum[$cid] = $exp > 0 ? min(1, $wk / $exp) : ($wk > 0 ? 1 : 0);
         $catOut[] = [
             'id' => $cid, 'name' => $c['name'], 'emoji' => $c['emoji'], 'color' => $c['color'],
+            'parent_id' => $c['parent_id'] ? (int)$c['parent_id'] : null, 'own_xp' => $ownXp[$cid] ?? 0,
             'reminder' => gt_reminder_decode($c['reminder']), 'archived' => (int)$c['archived'], 'sort' => (int)$c['sort'],
             'xp' => $xp, 'week_xp' => $wk, 'charge' => round($momentum[$cid], 3),
         ] + gt_level($xp);
@@ -287,7 +309,7 @@ function gt_state($u) {
         ],
         'today' => $today, 'weekday' => (int)$now->format('w'), 'now' => $now->format('c'),
         'categories' => $catOut, 'goals' => $goalOut, 'heroes' => $heroOut, 'history' => $history,
-        'total_xp' => array_sum($catXp),
+        'total_xp' => $totalXp,
         'pending' => (int)gt_val("SELECT COUNT(*) FROM checkins WHERE user_id = ? AND day = ? AND status = 'pending'", [$uid, $today]),
         'quote' => gt_quote($qIndex),
         'push' => [
@@ -411,10 +433,10 @@ function gt_due_checkins($u, $from, $to) {
     }
 
     if (!gt_in_quiet($u, $now)) {
-        $goals = gt_all('SELECT g.*, c.reminder AS cat_reminder FROM goals g JOIN categories c ON c.id = g.category_id WHERE g.user_id = ? AND g.archived = 0 AND c.archived = 0', [$uid]);
+        $goals = gt_all('SELECT g.*, c.reminder AS cat_reminder, p.reminder AS parent_reminder FROM goals g JOIN categories c ON c.id = g.category_id LEFT JOIN categories p ON p.id = c.parent_id WHERE g.user_id = ? AND g.archived = 0 AND c.archived = 0', [$uid]);
         foreach ($goals as $g) {
             if (isset($due[(int)$g['id']]) || !gt_scheduled_on($g, $now)) continue;
-            $sched = gt_reminder_decode($g['reminder']) ?? gt_reminder_decode($g['cat_reminder']);
+            $sched = gt_reminder_decode($g['reminder']) ?? gt_reminder_decode($g['cat_reminder']) ?? gt_reminder_decode($g['parent_reminder']);
             $hit = false;
             foreach (gt_slots($sched, $dayStart) as $t) if ($t > $from && $t <= $to) { $hit = true; break; }
             if (!$hit) continue;

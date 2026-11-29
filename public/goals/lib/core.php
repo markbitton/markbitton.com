@@ -60,6 +60,7 @@ function gt_schema(PDO $pdo) {
     $ver = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
     if ($ver === 1) { gt_migrate_2($pdo); $ver = 2; }
     if ($ver === 2) { gt_migrate_3($pdo); $ver = 3; }
+    if ($ver === 3) { gt_migrate_4($pdo); $ver = 4; }
     if ($ver >= 1) return;
     $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec("
@@ -100,6 +101,7 @@ function gt_schema(PDO $pdo) {
         name TEXT NOT NULL,
         emoji TEXT NOT NULL DEFAULT '⭐',
         color TEXT NOT NULL DEFAULT '#38bdf8',
+        parent_id INTEGER,
         reminder TEXT,
         sort INTEGER NOT NULL DEFAULT 0,
         archived INTEGER NOT NULL DEFAULT 0
@@ -185,7 +187,7 @@ function gt_schema(PDO $pdo) {
     CREATE TABLE IF NOT EXISTS attempts (ip TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
     ");
-    $pdo->exec('PRAGMA user_version = 3');
+    $pdo->exec('PRAGMA user_version = 4');
 }
 
 // v2: custom art for Bond (suit, car, pistol; no martini) and a Christus statue for Jesus.
@@ -196,6 +198,30 @@ function gt_migrate_2(PDO $pdo) {
     $pdo->prepare("UPDATE heroes SET ranks = ? WHERE preset = 'bond' AND ranks LIKE '%Shaken Not Stirred%'")->execute([json_encode($cat['bond']['ranks'])]);
     $pdo->prepare("UPDATE heroes SET emoji = ? WHERE preset = 'jesus' AND emoji = '✝️'")->execute([$cat['jesus']['emoji']]);
     $pdo->exec('PRAGMA user_version = 2');
+}
+
+// v4: sub-categories. "Sexual" becomes "Connection", with Romance,
+// Sexuality and Communication under it.
+function gt_migrate_4(PDO $pdo) {
+    $cols = array_column($pdo->query('PRAGMA table_info(categories)')->fetchAll(), 'name');
+    if (!in_array('parent_id', $cols, true)) $pdo->exec('ALTER TABLE categories ADD COLUMN parent_id INTEGER');
+    $pdo->exec("UPDATE categories SET name = 'Connection', emoji = '💞' WHERE name = 'Sexual' AND parent_id IS NULL");
+    $pdo->exec('PRAGMA user_version = 4');
+    foreach ($pdo->query('SELECT id FROM users')->fetchAll() as $u) gt_add_default_subs($pdo, (int)$u['id']);
+}
+
+function gt_add_default_subs(PDO $pdo, $uid) {
+    foreach (gt_default_subcategories() as [$parent, $name, $emoji]) {
+        $st = $pdo->prepare('SELECT id, color FROM categories WHERE user_id = ? AND lower(name) = lower(?) AND parent_id IS NULL AND archived = 0');
+        $st->execute([$uid, $parent]);
+        $p = $st->fetch();
+        if (!$p) continue;
+        $st = $pdo->prepare('SELECT 1 FROM categories WHERE user_id = ? AND lower(name) = lower(?)');
+        $st->execute([$uid, $name]);
+        if ($st->fetchColumn()) continue;
+        $pdo->prepare('INSERT INTO categories (user_id, name, emoji, color, parent_id, reminder, sort) VALUES (?, ?, ?, ?, ?, NULL, 100)')
+            ->execute([$uid, $name, $emoji, $p['color'], $p['id']]);
+    }
 }
 
 // v3: hero pictures that evolve at every level.
@@ -242,6 +268,7 @@ function gt_setup_user($uid, $heroKeys = null) {
             $pdo->prepare('INSERT INTO categories (user_id, name, emoji, color, reminder, sort) VALUES (?, ?, ?, ?, ?, ?)')
                 ->execute([$uid, $name, $emoji, $color, json_encode(gt_default_reminder()), $i++]);
         }
+        gt_add_default_subs($pdo, $uid);
     }
     if (!(int)gt_val('SELECT COUNT(*) FROM heroes WHERE user_id = ?', [$uid])) {
         foreach ($heroKeys ?? gt_default_heroes() as $key) gt_add_preset_hero($uid, $key);

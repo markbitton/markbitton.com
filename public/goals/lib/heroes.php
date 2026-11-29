@@ -21,7 +21,7 @@ function gt_hero_catalog() {
             'tagline' => 'The name\'s Bond. James Bond.',
             'ranks' => ['Recruit', 'Field Agent', 'Q-Branch Regular', 'Double-O Candidate', 'Licence to Kill', 'Bespoke Tailored', 'Aston Martin Driver', '007'],
             'icons' => ['🕶️', 'svg:tux', '⌚', 'svg:pistol', '🃏', '🚁', 'svg:car', '🛥️', '🚀', 'svg:agent'],
-            'mix' => ['Physical' => 30, 'Mental' => 30, 'Sexual' => 20, 'Financial' => 20],
+            'mix' => ['Physical' => 30, 'Mental' => 30, 'Connection' => 20, 'Financial' => 20],
         ],
         'santa' => [
             'name' => 'Santa Claus', 'meter' => 'Santa Meter', 'emoji' => '🎅', 'icon' => 'sleigh',
@@ -45,7 +45,7 @@ function gt_hero_catalog() {
             'tagline' => 'Keep the fire lit.',
             'ranks' => ['Spark', 'Flicker', 'Kindling', 'Flame', 'Heat Wave', 'Wildfire', 'Supernova', 'Eternal Flame'],
             'icons' => ['✨', '🕯️', '🌹', '💌', '💋', '💞', '🔥', '🌋', '💥', '❤️‍🔥'],
-            'mix' => ['Sexual' => 60, 'Emotional' => 40],
+            'mix' => ['Connection' => 60, 'Emotional' => 40],
         ],
         'disney' => [
             'name' => 'Walt Disney', 'meter' => 'Walt Disney Meter', 'emoji' => '🏰', 'icon' => 'castle',
@@ -146,8 +146,18 @@ function gt_default_categories() {
         ['Mental', '🧠', '#38bdf8'],
         ['Emotional', '💛', '#facc15'],
         ['Spiritual', '🙏', '#a78bfa'],
-        ['Sexual', '🔥', '#f43f5e'],
+        ['Connection', '💞', '#f43f5e'],
         ['Financial', '💰', '#22c55e'],
+    ];
+}
+
+// Sub-categories made for everyone; their XP counts toward the parent.
+function gt_default_subcategories() {
+    // parent, name, emoji
+    return [
+        ['Connection', 'Romance', '🌹'],
+        ['Connection', 'Sexuality', '🔥'],
+        ['Connection', 'Communication', '💬'],
     ];
 }
 
