@@ -262,7 +262,9 @@ function heroIconKey(h, level = h.level) {
   if (!h.icons || !h.icons.length) return h.emoji;
   return h.icons[Math.min(Math.max(1, level), h.icons.length) - 1];
 }
-function heroIcon(h, level = h.level) { return icon(heroIconKey(h, level)); }
+function heroIcon(h, level = h.level) { return h.art ? artImg(h.art) : icon(heroIconKey(h, level)); }
+// AI-made art is shown as a picture, so nothing inside it can run.
+function artImg(svg) { return `<img class="hero-art" alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}">`; }
 function heroLabel(h, level = h.level) {
   const c = h.preset && CATALOG[h.preset];
   if (!h.icons || !c || !c.labels) return '';
@@ -1013,6 +1015,11 @@ function heroEditSheet(h) {
       <div class="row"><label class="field" style="width:84px"><span>Icon</span><input type="text" name="emoji" value="${esc(h.emoji)}" maxlength="16" style="text-align:center;font-size:24px"></label>
       <label class="field grow"><span>Hero name</span><input type="text" name="name" value="${esc(h.name)}" required maxlength="40" placeholder="e.g. Rocky Balboa"></label></div>
       <div class="row wrap" style="gap:6px;margin:-4px 0 14px"><span class="small muted">Or use custom art:</span>${['svg:christus', 'svg:agent', 'svg:tux', 'svg:car', 'svg:pistol'].map((k) => `<button type="button" class="icon-btn art-pick" data-act="emoji" data-e="${k}">${icon(k)}</button>`).join('')}</div>
+      <div class="ai-row"><div class="ai-prev ${h.art ? '' : 'empty'}">${h.art ? artImg(h.art) : '✨'}</div>
+        <div class="grow"><button type="button" class="btn sm ai-btn" data-act="hero-ai">${h.art ? '✨ Make a new AI icon' : '✨ Have AI create my icon'}</button>
+        <button type="button" class="btn sm ghost" data-act="hero-ai-clear" ${h.art ? '' : 'hidden'}>Use the icon above instead</button>
+        <p class="small muted ai-note">AI draws an original emblem from your hero's name, tagline and colors.</p></div>
+        <input type="hidden" name="art" value="${esc(h.art || '')}"></div>
       ${h.preset && CATALOG[h.preset] && CATALOG[h.preset].icons ? `<label class="row small" style="margin:-4px 0 14px;gap:8px"><input type="checkbox" name="evolve" ${h.icons ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--gold)"><span>New picture at every level (turn off to keep the icon above)</span></label>` : ''}
       <label class="field"><span>Meter name</span><input type="text" name="meter" value="${esc(h.meter)}" maxlength="40" placeholder="e.g. Eye of the Tiger Meter"></label>
       <label class="field"><span>Tagline</span><input type="text" name="tagline" value="${esc(h.tagline)}" maxlength="80" placeholder="e.g. Going the distance."></label>
@@ -1621,7 +1628,46 @@ const ACTS = {
   'cat-edit': (el) => catSheet(cat(+el.dataset.id)),
   'cat-archive': async (el) => { closeSheet(); try { await api('category_archive', { id: +el.dataset.id }); toast('Category archived'); rerender(); } catch (e) { toast(e.message); } },
   'cat-restore': async (el) => { try { await api('category_archive', { id: +el.dataset.id, restore: 1 }); rerender(); } catch (e) { toast(e.message); } },
-  emoji: (el) => { $('[name=emoji]', el.closest('form')).value = el.dataset.e; },
+  emoji: (el) => { const f = el.closest('form'); $('[name=emoji]', f).value = el.dataset.e; if (f.elements.art && f.elements.art.value) ACTS['hero-ai-clear'](el); },
+  async 'hero-ai'(el) {
+    const f = el.closest('form');
+    const d = Object.fromEntries(new FormData(f));
+    if (!d.name.trim()) { $('.err', f).textContent = 'Give the hero a name first, so the AI knows what to draw.'; f.elements.name.focus(); return; }
+    $('.err', f).textContent = '';
+    const prev = $('.ai-prev', f);
+    const note = $('.ai-note', f);
+    const mixer = $('.mixer', f);
+    const hero = f.dataset.id ? S.heroes.find((x) => x.id === +f.dataset.id) : null;
+    const mix = mixer ? mixRead(mixer) : (hero ? hero.mix : []);
+    const powers = mix.map((m) => (m.goal_id ? (S.goals.find((g) => g.id === m.goal_id) || {}).title : (cat(m.category_id) || {}).name)).filter(Boolean);
+    el.disabled = true;
+    prev.classList.add('busy');
+    note.textContent = 'Drawing your icon. This takes about 30 seconds.';
+    try {
+      const r = await api('hero_ai_icon', { name: d.name, meter: d.meter, tagline: d.tagline, color: d.color, color2: d.color2, powers, again: !!f.elements.art.value });
+      f.elements.art.value = r.svg;
+      prev.innerHTML = artImg(r.svg);
+      prev.classList.remove('empty');
+      el.textContent = '✨ Try another';
+      $('[data-act=hero-ai-clear]', f).hidden = false;
+      note.textContent = 'Like it? Tap Save. Or try another.';
+    } catch (e) {
+      note.textContent = e.message;
+    } finally {
+      el.disabled = false;
+      prev.classList.remove('busy');
+    }
+  },
+  'hero-ai-clear'(el) {
+    const f = el.closest('form');
+    f.elements.art.value = '';
+    const prev = $('.ai-prev', f);
+    prev.innerHTML = '✨';
+    prev.classList.add('empty');
+    $('[data-act=hero-ai]', f).textContent = '✨ Have AI create my icon';
+    $('[data-act=hero-ai-clear]', f).hidden = true;
+    $('.ai-note', f).textContent = "AI draws an original emblem from your hero's name, tagline and colors.";
+  },
   'push-on': () => enablePush(),
   'push-test': async () => {
     try { const r = await api('push_test'); toast(r.sent ? `Test sent to ${r.sent} device${r.sent > 1 ? 's' : ''}` : r.error); } catch (e) { toast(e.message); }
@@ -1715,7 +1761,7 @@ const FORMS = {
     rerender();
   },
   async hero(f, d) {
-    const payload = { evolve: !!(f.elements.evolve && f.elements.evolve.checked), id: f.dataset.id ? +f.dataset.id : null, name: d.name, meter: d.meter, emoji: d.emoji, color: d.color, color2: d.color2, tagline: d.tagline, ranks: d.ranks.split('\n') };
+    const payload = { evolve: !!(f.elements.evolve && f.elements.evolve.checked), id: f.dataset.id ? +f.dataset.id : null, name: d.name, meter: d.meter, emoji: d.emoji, color: d.color, color2: d.color2, tagline: d.tagline, ranks: d.ranks.split('\n'), art: d.art || '' };
     if (f.dataset.id) payload.mix = S.heroes.find((h) => h.id === +f.dataset.id).mix;
     else { if (!mixUpdate($('.mixer', f))) throw new Error('The shares need to add up to 100%.'); payload.mix = mixRead($('.mixer', f)); }
     const r = await api('hero_save', payload);

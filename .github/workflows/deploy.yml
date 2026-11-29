@@ -47,6 +47,12 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Install the Claude library for AI hero icons
+        if: steps.gate.outputs.ready == 'true'
+        run: composer install --no-dev --prefer-dist --no-interaction --no-progress -d public/goals/lib
+
       - name: Deploy to markbitton.com
         if: steps.gate.outputs.ready == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: bash scripts/deploy.sh

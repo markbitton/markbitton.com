@@ -219,6 +219,13 @@ eq('hero on the skipped goal alone is zero', $mixOf([['goal_id' => $cardio, 'pct
 $hh = $mixOf([['goal_id' => $sg, 'pct' => 80], ['goal_id' => $cardio, 'pct' => 20]]);
 eq('80/20 lifting/cardio mix is about 80%', round($hh['status'], 2), 0.8);
 eq('goal parts carry their title and status', [$hh['mix'][0]['title'] ?? null, $hh['mix'][0]['status'] ?? null], ['Pushups', 1.0]);
+
+// AI icons: only plain drawing survives the cleaner.
+$dirty = 'Sure! <svg viewBox="0 0 128 128" onload="x()"><script>x()</script><circle cx="64" cy="64" r="40" fill="url(#g)"/><rect x="1" y="1" width="9" height="9" fill="url(http://evil)"/><image href="http://evil/a.png"/><a href="javascript:x()"><path d="M0 0L9 9"/></a></svg> done';
+$clean = gt_svg_clean($dirty);
+eq('svg cleaner keeps the drawing', strpos((string)$clean, '<circle') !== false && strpos($clean, 'url(#g)') !== false, true);
+eq('svg cleaner drops scripts, links and outside urls', preg_match('/script|onload|image|href|javascript|evil/i', (string)$clean), 0);
+eq('svg cleaner rejects non-svg', gt_svg_clean('no drawing here'), null);
 eq('category-only mix is about half', round($mixOf([['category_id' => $sphys, 'pct' => 100]])['status'], 1), 0.6);
 
 array_map('unlink', glob("$dir/*"));

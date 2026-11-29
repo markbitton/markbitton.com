@@ -1,0 +1,14 @@
+{
+  "name": "markbitton/goal-hero-lib",
+  "description": "Libraries for Goal Hero's AI icons. Installed into lib/vendor by the deploy.",
+  "require": {
+    "php": ">=8.1",
+    "anthropic-ai/sdk": "^1.14",
+    "guzzlehttp/guzzle": "^7.9"
+  },
+  "config": {
+    "platform": { "php": "8.1.0" },
+    "allow-plugins": { "php-http/discovery": false },
+    "optimize-autoloader": true
+  }
+}

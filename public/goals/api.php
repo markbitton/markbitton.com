@@ -20,6 +20,7 @@ function str_in($in, $k, $max = 200) {
     $v = trim((string)($in[$k] ?? ''));
     return mb_substr(preg_replace('/[\x00-\x1F\x7F]/u', '', $v), 0, $max);
 }
+function art_in($v) { return is_string($v) && $v !== '' ? gt_svg_clean($v) : null; }
 function color_in($v, $def) { return is_string($v) && preg_match('/^#[0-9a-fA-F]{6}$/', $v) ? strtolower($v) : $def; }
 function hm_in($v, $def) { return is_string($v) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v) ? $v : $def; }
 
@@ -306,11 +307,13 @@ try {
             $cat = $preset ? (gt_hero_catalog_for((string)$u['gender'])[$preset] ?? null) : null;
             $icons = $cat && !empty($in['evolve']) ? json_encode($cat['icons'], JSON_UNESCAPED_UNICODE) : null;
             gt_exec('UPDATE heroes SET icons = ? WHERE id = ?', [$icons, $hid]);
+            if (array_key_exists('art', $in)) gt_exec('UPDATE heroes SET art = ? WHERE id = ?', [art_in($in['art']), $hid]);
         } else {
             save_mix($uid, 0, $in['mix'] ?? [], true);
             $sort = (int)gt_val('SELECT COALESCE(MAX(sort), -1) + 1 FROM heroes WHERE user_id = ?', [$uid]);
             gt_exec('INSERT INTO heroes (user_id, preset, name, meter, emoji, color, color2, tagline, ranks, icon, sort) VALUES (?,NULL,?,?,?,?,?,?,?,\'star\',?)', array_merge([$uid], $vals, [$sort]));
             $hid = (int)db()->lastInsertId();
+            gt_exec('UPDATE heroes SET art = ? WHERE id = ?', [art_in($in['art'] ?? ''), $hid]);
         }
         if (empty($in['id'])) save_mix($uid, $hid, $in['mix'] ?? []);
         if (empty($in['id'])) {
@@ -318,6 +321,16 @@ try {
             gt_exec('UPDATE heroes SET seen_level = ? WHERE id = ?', [$h[$hid] ?? 1, $hid]);
         }
         out(['id' => $hid, 'state' => gt_state($u)]);
+
+    case 'hero_ai_icon':
+        $u = need_user();
+        $cats = array_filter(array_map(function ($c) { return mb_substr(trim((string)$c), 0, 30); }, (array)($in['powers'] ?? [])));
+        $svg = gt_ai_icon((int)$u['id'], [
+            'name' => str_in($in, 'name', 40) ?: 'Hero', 'meter' => str_in($in, 'meter', 40), 'tagline' => str_in($in, 'tagline', 80),
+            'powers' => implode(', ', array_slice($cats, 0, 8)),
+            'color' => color_in($in['color'] ?? '', '#38bdf8'), 'color2' => color_in($in['color2'] ?? '', '#0b1640'), 'again' => !empty($in['again']),
+        ]);
+        out(['svg' => $svg]);
 
     case 'hero_mix':
         $u = need_user();

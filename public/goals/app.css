@@ -508,3 +508,13 @@ ol.steps li { margin-bottom: 6px; }
 #splash.quote .sp-in { opacity: 1; transform: none; }
 #splash.quote .sp-in .sp-timer i { animation-play-state: running; }
 @keyframes sp-pop { from { opacity: 0; transform: scale(.92); } }
+.hero-art { width: 1.1em; height: 1.1em; vertical-align: -.2em; object-fit: contain; }
+.ring .emoji .hero-art, .levelup .e .hero-art, .gal .e .hero-art { width: 1.4em; height: 1.4em; }
+.ai-row { display: flex; gap: 12px; align-items: flex-start; margin: -4px 0 14px; padding: 10px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+.ai-prev { width: 72px; height: 72px; flex: none; border-radius: 16px; display: grid; place-items: center; font-size: 28px; background: rgba(0,0,0,.25); }
+.ai-prev.empty { opacity: .5; }
+.ai-prev .hero-art { width: 64px; height: 64px; vertical-align: top; }
+.ai-prev.busy { animation: ai-pulse 1.2s ease-in-out infinite; }
+.ai-row .btn { margin: 0 6px 6px 0; }
+.ai-note { margin: 2px 0 0; }
+@keyframes ai-pulse { 50% { opacity: .35; transform: scale(.94); } }

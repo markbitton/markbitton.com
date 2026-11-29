@@ -109,6 +109,17 @@ if [ "${#CRON_KEY}" -lt 20 ]; then
 fi
 echo "::add-mask::$CRON_KEY"
 
+# The Claude API key for "Have AI create my icon", from the ANTHROPIC_API_KEY
+# GitHub secret. Written only to the private data folder, never printed.
+if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
+  echo "::add-mask::$ANTHROPIC_API_KEY"
+  uapi Fileman save_file_content --data-urlencode "dir=$GOALS_DATA" --data-urlencode "file=anthropic_key.txt" \
+    --data-urlencode "content=$ANTHROPIC_API_KEY" >/dev/null
+  say "AI hero icons: key saved"
+else
+  say "AI hero icons: no ANTHROPIC_API_KEY secret yet, so the button will say it isn't switched on"
+fi
+
 # First password for the Loan Center. Only a bcrypt hash of a long random
 # password is stored here; it is written once, only if no password exists yet,
 # and is changed from the Loan Center's Password page after first sign-in.

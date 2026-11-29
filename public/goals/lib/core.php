@@ -6,6 +6,7 @@ require_once __DIR__ . '/logic.php';
 require_once __DIR__ . '/push.php';
 require_once __DIR__ . '/teams.php';
 require_once __DIR__ . '/status.php';
+require_once __DIR__ . '/ai.php';
 
 function gt_is_https() {
     if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') return true;
@@ -72,6 +73,7 @@ function gt_schema(PDO $pdo) {
     if ($ver === 10) { gt_migrate_11($pdo); $ver = 11; }
     if ($ver === 11) { gt_migrate_12($pdo); $ver = 12; }
     if ($ver === 12) { $pdo->exec("UPDATE heroes SET ranks = replace(ranks, '\"Wonder\"]', '\"Wonder Woman\"]') WHERE preset = 'wonder'"); $pdo->exec('PRAGMA user_version = 13'); $ver = 13; } // top rank is Wonder Woman
+    if ($ver === 13) { gt_migrate_14($pdo); $ver = 14; }
     if ($ver >= 1) return;
     $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec("
@@ -204,7 +206,7 @@ function gt_schema(PDO $pdo) {
     gt_migrate_10($pdo);
     gt_migrate_11($pdo);
     gt_migrate_12($pdo);
-    $pdo->exec('PRAGMA user_version = 13');
+    gt_migrate_14($pdo);
 }
 
 // v10: "do it later" on a goal hides it until a given day.
