@@ -241,7 +241,7 @@ function gt_state($u) {
             'reminder' => gt_reminder_decode($g['reminder']), 'label' => gt_period_label($g),
             'count' => $count, 'done' => $count >= (int)$g['target'], 'today' => gt_scheduled_on($g, $now),
             'done_today' => (int)gt_val('SELECT COUNT(*) FROM completions WHERE goal_id = ? AND day = ?', [$g['id'], $today]),
-            'streak' => gt_streak($g, $now),
+            'streak' => gt_streak($g, $now), 'hidden' => (int)($g['hidden'] ?? 0),
             'snoozed' => (bool)gt_val("SELECT 1 FROM checkins WHERE goal_id = ? AND day = ? AND status = 'cant'", [$g['id'], $today]),
         ];
     }
@@ -264,7 +264,7 @@ function gt_state($u) {
             'id' => $cid, 'name' => $c['name'], 'emoji' => $c['emoji'], 'color' => $c['color'],
             'parent_id' => $c['parent_id'] ? (int)$c['parent_id'] : null, 'own_xp' => $ownXp[$cid] ?? 0,
             'reminder' => gt_reminder_decode($c['reminder']), 'archived' => (int)$c['archived'], 'sort' => (int)$c['sort'],
-            'xp' => $xp, 'week_xp' => $wk, 'charge' => round($momentum[$cid], 3),
+            'xp' => $xp, 'week_xp' => $wk, 'charge' => round($momentum[$cid], 3), 'shared' => (int)($c['shared'] ?? 1),
         ] + gt_level($xp);
     }
 

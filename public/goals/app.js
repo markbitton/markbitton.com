@@ -291,7 +291,7 @@ function render() {
   if (S.user.must_change) { tabs.hidden = true; return renderFirstPassword(); }
   if (!S.user.onboarded) { tabs.hidden = true; return renderWelcome(); }
   tabs.hidden = false;
-  const tab = { today: 'today', checkin: 'today', heroes: 'heroes', hero: 'heroes', goals: 'goals', progress: 'progress', settings: 'settings' }[r.name] || 'today';
+  const tab = { today: 'today', checkin: 'today', heroes: 'heroes', hero: 'heroes', goals: 'goals', progress: 'progress', settings: 'settings', team: 'team', member: 'team' }[r.name] || 'today';
   $$('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
   switch (r.name) {
     case 'heroes': renderHeroes(); break;
@@ -299,6 +299,8 @@ function render() {
     case 'goals': renderGoals(r.arg); break;
     case 'progress': renderProgress(); break;
     case 'settings': renderSettings(); break;
+    case 'team': r.arg === 'sharing' ? renderSharing() : renderTeams(); break;
+    case 'member': renderMember(parseInt(r.arg, 10)); break;
     case 'checkin': renderToday(); openCheckin(); break;
     default: renderToday();
   }
@@ -324,15 +326,111 @@ function animateRings(root = document) {
     $$('.bar > i[data-w]', root).forEach((b) => { b.style.width = b.dataset.w; });
   }));
 }
-function heroCard(h) {
-  const top = h.top_category ? cat(h.top_category) : null;
-  return `<a class="hero" href="#/hero/${h.id}" style="${heroVars(h)}">
+function heroCard(h, view = null) {
+  if (!view || !view.categories) view = null;
+  const top = h.top_category ? (view ? view.categories.find((c) => c.id === h.top_category) : cat(h.top_category)) : null;
+  const tag = view ? 'div' : 'a';
+  return `<${tag} class="hero" ${view ? '' : `href="#/hero/${h.id}"`} style="${heroVars(h)}">
     <div class="ring">${ringSvg(h, 'c')}<div class="mid"><div class="emoji ${isMaxed(h) ? 'max' : ''}">${heroIcon(h)}</div><div class="lvl">LV <b>${h.level}</b></div></div></div>
     <div class="meter-name">${esc(h.meter || h.name)}</div>
     <div class="rank">${esc(h.rank.now)}</div>
     <div class="power"><div class="power-label"><span>Power</span><span>${Math.round(h.charge * 100)}%</span></div><div class="bar thin"><i style="width:0" data-w="${Math.round(h.charge * 100)}%"></i></div></div>
     <div class="fuel">${top && h.xp > 0 ? `Fueled most by ${esc(top.emoji)} ${esc(top.name)}` : `${h.next - h.xp} XP to level ${h.level + 1}`}</div>
-  </a>`;
+  </${tag}>`;
+}
+
+// ---------- Team ----------
+let TEAMS = null;
+function shareSummary() {
+  const tops = topCats();
+  const on = tops.filter((c) => c.shared);
+  const hiddenGoals = S.goals.filter((g) => g.hidden).length;
+  return `Sharing ${on.length} of ${tops.length} categories${hiddenGoals ? ` · ${hiddenGoals} goal${hiddenGoals > 1 ? 's' : ''} hidden` : ''}`;
+}
+async function renderTeams() {
+  app.innerHTML = `<div class="top"><div><h1>Team</h1><div class="sub">Cheer each other on and score together.</div></div></div>
+    <div id="team-list">${TEAMS ? teamsHtml(TEAMS) : '<div class="card"><p class="muted small" style="margin:0">Loading…</p></div>'}</div>`;
+  try {
+    TEAMS = (await api('teams')).teams;
+    if (route().name === 'team' && !route().arg) { $('#team-list').innerHTML = teamsHtml(TEAMS); animateRings(); }
+  } catch (e) { toast(e.message); }
+}
+function teamsHtml(teams) {
+  const sharing = `<a class="card share-card" href="#/team/sharing"><div class="grow"><b>👁️ What teammates can see</b><div class="small muted">${shareSummary()}</div></div><span class="chev">›</span></a>`;
+  const buttons = `<div class="row" style="gap:10px;margin-top:12px"><button class="btn primary grow" data-act="team-new">+ Create a team</button><button class="btn grow" data-act="team-join">Join with a code</button></div>`;
+  if (!teams.length) {
+    return `<div class="card center" style="padding:26px 18px"><div style="font-size:44px">🤝</div><h2 style="margin:6px 0">No team yet</h2>
+      <p class="muted small" style="margin:0 auto;max-width:300px">Make a team with your family or friends. You'll see each other's progress and earn a team score together. You choose what to share.</p></div>
+      ${buttons}<div class="section"><h2>Your sharing</h2></div>${sharing}`;
+  }
+  return teams.map((t) => {
+    const top = Math.max(1, ...t.members.map((m) => m.week_xp));
+    const p = clamp((t.total_xp - t.floor) / Math.max(1, t.next - t.floor), 0, 1);
+    const rows = t.members.map((m, i) => `<a class="mate" href="#/member/${m.id}"><span class="place">${i + 1}</span>
+      <div class="grow"><div class="row between"><b>${esc(m.name)}${m.me ? ' <span class="small muted">(you)</span>' : ''}</b><span class="small"><b>${m.week_xp.toLocaleString()}</b> <span class="muted">XP</span></span></div>
+      <div class="bar thin" style="margin-top:6px"><i style="width:0" data-w="${Math.round((m.week_xp / top) * 100)}%"></i></div></div><span class="chev">›</span></a>`).join('');
+    return `<div class="card team-card">
+      <div class="row" style="gap:12px"><div class="team-emoji">${esc(t.emoji)}</div><div class="grow"><h2 style="margin:0">${esc(t.name)}</h2><div class="small muted">${t.members.length} member${t.members.length > 1 ? 's' : ''} · Team level ${t.level}</div></div>
+        <button class="icon-btn" data-act="team-menu" data-id="${t.id}" aria-label="Team options">⋯</button></div>
+      <div class="team-score"><div><span class="small muted">TEAM SCORE · LAST 7 DAYS</span><b>${t.week_xp.toLocaleString()} XP</b></div><div class="lv">LV ${t.level}</div></div>
+      <div class="bar"><i style="width:0" data-w="${Math.round(p * 100)}%"></i></div>
+      <div class="small muted" style="margin-top:4px">${(t.next - t.total_xp).toLocaleString()} XP to team level ${t.level + 1} · ${t.total_xp.toLocaleString()} XP all time</div>
+      <div class="mates">${rows}</div>
+      <div class="invite-row"><span class="small muted">Invite code</span><b class="code">${esc(t.code)}</b><button class="btn sm" data-act="team-invite" data-id="${t.id}">Invite</button></div>
+    </div>`;
+  }).join('') + buttons + `<div class="section"><h2>Your sharing</h2></div>${sharing}`;
+}
+function teamById(id) { return (TEAMS || []).find((t) => t.id === id); }
+
+function renderSharing() {
+  const goalsOf = (c) => S.goals.filter((g) => g.category_id === c.id);
+  const sw = (act, id, on, label) => `<button class="switch ${on ? 'on' : ''}" data-act="${act}" data-id="${id}" role="switch" aria-checked="${on}" aria-label="${esc(label)}"><i></i></button>`;
+  const goalRows = (c, visible) => goalsOf(c).map((g) => `<div class="share-goal ${visible && !g.hidden ? '' : 'off'}"><span class="grow">${esc(g.title)}</span>
+      ${visible ? `<button class="eye" data-act="share-goal" data-id="${g.id}" aria-label="${g.hidden ? 'Show' : 'Hide'} ${esc(g.title)}">${g.hidden ? '🙈 Hidden' : '👁️ Shown'}</button>` : '<span class="small muted">Private</span>'}</div>`).join('');
+  const body = topCats().map((c) => {
+    const subs = subsOf(c.id).map((x) => `<div class="share-sub"><div class="share-cat"><span>${esc(x.emoji)}</span><b class="grow">${esc(x.name)}</b>${c.shared ? sw('share-cat', x.id, !!x.shared, x.name) : '<span class="small muted">Private</span>'}</div>${goalRows(x, c.shared && x.shared)}</div>`).join('');
+    return `<div class="card share-block ${c.shared ? '' : 'off'}"><div class="share-cat"><span style="font-size:22px">${esc(c.emoji)}</span><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${c.shared ? 'Teammates can see this' : 'Only you can see this'}</div></div>${sw('share-cat', c.id, !!c.shared, c.name)}</div>
+      ${goalRows(c, c.shared)}${subs}</div>`;
+  }).join('');
+  app.innerHTML = `<div class="top"><div><a class="back" href="#/team">‹ Team</a><h1>What you share</h1><div class="sub">Turn off any category or hide single goals. Teammates only see what's on here.</div></div></div>
+    ${body}<a class="btn block" style="margin-top:14px" href="#/member/${S.user.id}">Preview what teammates see</a>`;
+}
+
+async function renderMember(id) {
+  app.innerHTML = `<div class="top"><div><a class="back" href="#/team">‹ Team</a><h1>…</h1></div></div><div class="card"><p class="muted small" style="margin:0">Loading…</p></div>`;
+  let v;
+  try { v = (await api('team_member', { user_id: id })).view; } catch (e) { app.innerHTML = `<div class="top"><div><a class="back" href="#/team">‹ Team</a></div></div><div class="note bad">${esc(e.message)}</div>`; return; }
+  if (route().name !== 'member') return;
+  const me = id === S.user.id;
+  const tops = v.categories.filter((c) => !c.parent_id);
+  const catRows = tops.map((c) => {
+    const p = clamp((c.xp - c.floor) / Math.max(1, c.next - c.floor), 0, 1);
+    return `<div class="cat-meter" style="--c1:${esc(c.color)};--c2:${esc(c.color)}"><span class="e">${esc(c.emoji)}</span>
+      <div><div class="row between"><b>${esc(c.name)}</b><span class="small muted">+${c.week_xp} this week</span></div>
+      <div class="bar" style="margin-top:6px"><i style="width:0" data-w="${Math.round(p * 100)}%"></i></div></div><span class="lv">LV ${c.level}</span></div>`;
+  }).join('');
+  const catOf = (id2) => v.categories.find((c) => c.id === id2) || { emoji: '•', color: '#888' };
+  const goals = v.goals.map((g) => {
+    const c = catOf(g.category_id);
+    const multi = g.target > 1;
+    const meta = [esc(g.label)];
+    if (multi) meta.push(`<b class="prog">${Math.min(g.count, g.target)} of ${g.target}</b> ${PERIOD_WORD[g.cadence] || ''}`);
+    if (g.streak > 1) meta.push(`<span class="streak">🔥 ${g.streak}</span>`);
+    return `<div class="goal ${g.done ? 'done' : ''}" style="--cc:${esc(c.color)}"><div class="grow"><div class="t">${esc(c.emoji)} ${esc(g.title)}</div><div class="meta">${meta.join('<span>·</span>')}</div>${progressBar(g)}</div>
+      <span class="check static ${multi && !g.done ? 'multi' : ''}" style="--p:${multi ? Math.round((Math.min(g.count, g.target) / g.target) * 100) : 0}%">${g.done ? '✓' : multi ? `<span class="n">${g.count}/${g.target}</span>` : ''}</span></div>`;
+  }).join('');
+  app.innerHTML = `<div class="top"><div><a class="back" href="#/team">‹ Team</a><h1>${esc(v.user.name)}</h1><div class="sub">${me ? 'This is what your teammates see.' : 'Shared progress'}</div></div></div>
+    <div class="stat-strip" style="margin-top:0">
+      <div class="stat"><b>${v.week_xp.toLocaleString()}</b><span>XP · 7 days</span></div>
+      <div class="stat"><b>${v.total_xp.toLocaleString()}</b><span>Shared XP</span></div>
+      <div class="stat"><b>${Math.max(0, ...v.goals.map((g) => g.streak))}🔥</b><span>Best streak</span></div>
+    </div>
+    ${v.heroes.length ? `<div class="section"><h2>Heroes</h2></div><div class="hero-grid">${v.heroes.map((h) => heroCard(h, v)).join('')}</div>` : ''}
+    ${tops.length ? `<div class="section"><h2>Categories</h2></div><div class="card">${catRows}</div>` : ''}
+    ${v.goals.length ? `<div class="section"><h2>Goals</h2></div>${goals}` : ''}
+    ${!tops.length ? `<div class="card"><p class="muted" style="margin:0">${me ? 'You' : esc(v.user.name)} ${me ? "aren't" : "isn't"} sharing anything yet.</p></div>` : ''}
+    ${me ? '<a class="btn block" style="margin-top:14px" href="#/team/sharing">Change what I share</a>' : ''}`;
+  animateRings();
 }
 
 // ---------- Today ----------
@@ -1170,6 +1268,42 @@ const ACTS = {
   'hero-remove': (el) => sheet(`<h2>Retire this hero?</h2><p class="muted">Its meter goes away. Your XP stays in your categories, so you can bring the hero back later at the same level.</p>
     <div class="actions"><button class="btn" data-close>Keep</button><button class="btn danger" data-act="hero-remove-yes" data-id="${el.dataset.id}">Retire</button></div>`),
   'hero-remove-yes': async (el) => { closeSheet(); try { await api('hero_remove', { id: +el.dataset.id }); location.hash = '#/heroes'; } catch (e) { toast(e.message); } },
+  'team-new': () => sheet(`<h2>Create a team</h2><form data-form="team-new">
+      <div class="row" style="gap:10px"><label class="field" style="width:74px"><span>Icon</span><input type="text" name="emoji" value="🛡️" maxlength="4" style="text-align:center"></label>
+      <label class="field grow"><span>Team name</span><input type="text" name="name" required maxlength="40" placeholder="e.g. The Bittons"></label></div>
+      <p class="small muted">You'll get a code to share. Anyone with the app who enters it joins the team.</p>
+      <p class="err"></p><div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Create team</button></div></form>`),
+  'team-join': () => sheet(`<h2>Join a team</h2><form data-form="team-join">
+      <label class="field"><span>Team code</span><input type="text" name="code" required maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="ABC123" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800"></label>
+      <p class="small muted">Teammates will see the categories you share (${esc(shareSummary().toLowerCase())}). You can change that any time.</p>
+      <p class="err"></p><div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Join</button></div></form>`),
+  'team-invite': async (el) => {
+    const t = teamById(+el.dataset.id);
+    const url = location.origin + location.pathname;
+    const text = `Join my team "${t.name}" on Hero Goals. Open ${url}, go to Team, tap "Join with a code" and enter ${t.code}.`;
+    if (navigator.share) { try { await navigator.share({ title: 'Join my Hero Goals team', text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(text); toast('Invite copied. Paste it in a text.'); } catch (e) { toast(`Team code: ${t.code}`); }
+  },
+  'team-menu': (el) => {
+    const t = teamById(+el.dataset.id);
+    sheet(`<h2>${esc(t.emoji)} ${esc(t.name)}</h2>
+      ${t.mine ? `<form data-form="team-rename" data-id="${t.id}"><div class="row" style="gap:10px"><label class="field" style="width:74px"><span>Icon</span><input type="text" name="emoji" value="${esc(t.emoji)}" maxlength="4" style="text-align:center"></label>
+      <label class="field grow"><span>Team name</span><input type="text" name="name" value="${esc(t.name)}" required maxlength="40"></label></div><p class="err"></p><button class="btn primary block">Save</button></form>` : ''}
+      <button class="btn danger block" style="margin-top:12px" data-act="team-leave" data-id="${t.id}">Leave team</button>
+      <p class="small muted center">${t.members.length === 1 ? "You're the last one, so leaving deletes the team." : 'You can rejoin later with the code.'}</p>`);
+  },
+  'team-leave': async (el) => {
+    closeSheet();
+    try { TEAMS = (await api('team_leave', { id: +el.dataset.id })).teams; toast('You left the team'); renderTeams(); } catch (e) { toast(e.message); }
+  },
+  'share-cat': async (el) => {
+    const c = cat(+el.dataset.id);
+    try { setState((await api('share_category', { id: c.id, shared: !c.shared })).state); TEAMS = null; renderSharing(); } catch (e) { toast(e.message); }
+  },
+  'share-goal': async (el) => {
+    const g = goalById(+el.dataset.id);
+    try { setState((await api('share_goal', { id: g.id, hidden: !g.hidden })).state); TEAMS = null; renderSharing(); } catch (e) { toast(e.message); }
+  },
   'mix-even': (el) => {
     const box = el.closest('.mixer');
     const on = $$('[data-mixon]', box).filter((c) => c.checked);
@@ -1316,6 +1450,25 @@ const FORMS = {
     closeSheet();
     location.hash = `#/hero/${r.id}`;
     rerender();
+  },
+  async 'team-new'(f, d) {
+    const r = await api('team_create', { name: d.name, emoji: d.emoji });
+    TEAMS = r.teams;
+    closeSheet();
+    toast('Team created. Tap Invite to bring people in.');
+    renderTeams();
+  },
+  async 'team-join'(f, d) {
+    const r = await api('team_join', { code: d.code });
+    TEAMS = r.teams;
+    closeSheet();
+    toast(`You joined ${teamById(r.id).name}!`);
+    renderTeams();
+  },
+  async 'team-rename'(f, d) {
+    TEAMS = (await api('team_rename', { id: +f.dataset.id, name: d.name, emoji: d.emoji })).teams;
+    closeSheet();
+    renderTeams();
   },
   async invite(f, d) {
     const r = await api('member_invite', d);

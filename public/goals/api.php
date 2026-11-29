@@ -322,6 +322,61 @@ try {
         gt_start_session((int)$u['id']);
         out(['ok' => true]);
 
+    // ---------- Sharing and teams ----------
+    case 'share_category':
+        $u = need_user();
+        gt_exec('UPDATE categories SET shared = ? WHERE id = ? AND user_id = ?', [empty($in['shared']) ? 0 : 1, (int)($in['id'] ?? 0), $u['id']]);
+        out(['state' => gt_state($u)]);
+
+    case 'share_goal':
+        $u = need_user();
+        gt_exec('UPDATE goals SET hidden = ? WHERE id = ? AND user_id = ?', [empty($in['hidden']) ? 0 : 1, (int)($in['id'] ?? 0), $u['id']]);
+        out(['state' => gt_state($u)]);
+
+    case 'teams':
+        $u = need_user();
+        out(['teams' => gt_teams_for((int)$u['id'])]);
+
+    case 'team_create':
+        $u = need_user();
+        $name = str_in($in, 'name', 40);
+        if ($name === '') gt_fail('Give the team a name.');
+        $emoji = str_in($in, 'emoji', 16) ?: '🛡️';
+        if ((int)gt_val('SELECT COUNT(*) FROM teams WHERE created_by = ?', [$u['id']]) >= 20) gt_fail('That\'s a lot of teams already.');
+        gt_exec('INSERT INTO teams (name, emoji, code, created_by, created_at) VALUES (?, ?, ?, ?, ?)', [$name, $emoji, gt_team_code(), $u['id'], date('c')]);
+        $tid = (int)db()->lastInsertId();
+        gt_exec('INSERT INTO team_members (team_id, user_id, joined_at) VALUES (?, ?, ?)', [$tid, $u['id'], date('c')]);
+        out(['id' => $tid, 'teams' => gt_teams_for((int)$u['id'])]);
+
+    case 'team_join':
+        $u = need_user();
+        gt_rate_check();
+        $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($in['code'] ?? '')));
+        $t = gt_one('SELECT * FROM teams WHERE code = ?', [$code]);
+        if (!$t) { gt_rate_note(); gt_fail('No team has that code. Check it and try again.'); }
+        gt_exec('INSERT OR IGNORE INTO team_members (team_id, user_id, joined_at) VALUES (?, ?, ?)', [$t['id'], $u['id'], date('c')]);
+        out(['id' => (int)$t['id'], 'teams' => gt_teams_for((int)$u['id'])]);
+
+    case 'team_rename':
+        $u = need_user();
+        $name = str_in($in, 'name', 40);
+        if ($name === '') gt_fail('Give the team a name.');
+        gt_exec('UPDATE teams SET name = ?, emoji = ? WHERE id = ? AND created_by = ?', [$name, str_in($in, 'emoji', 16) ?: '🛡️', (int)($in['id'] ?? 0), $u['id']]);
+        out(['teams' => gt_teams_for((int)$u['id'])]);
+
+    case 'team_leave':
+        $u = need_user();
+        $tid = (int)($in['id'] ?? 0);
+        gt_exec('DELETE FROM team_members WHERE team_id = ? AND user_id = ?', [$tid, $u['id']]);
+        if (!gt_val('SELECT 1 FROM team_members WHERE team_id = ?', [$tid])) gt_exec('DELETE FROM teams WHERE id = ?', [$tid]);
+        out(['teams' => gt_teams_for((int)$u['id'])]);
+
+    case 'team_member':
+        $u = need_user();
+        $mid = (int)($in['user_id'] ?? 0);
+        if (!gt_teammates($u['id'], $mid)) gt_fail('You can only see people on your teams.', 403);
+        out(['view' => gt_public_view($mid)]);
+
     // ---------- Family (owner only) ----------
     case 'members':
         $u = need_user();

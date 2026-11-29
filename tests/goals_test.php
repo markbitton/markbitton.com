@@ -102,6 +102,35 @@ $seq = $der(substr($raw, 0, 32)) . $der(substr($raw, 32));
 eq('VAPID JWT signature verifies', openssl_verify("$h.$c", "\x30" . chr(strlen($seq)) . $seq, gt_p256_pem(gt_b64u_dec(gt_vapid()['public'])), OPENSSL_ALGO_SHA256), 1);
 eq('VAPID audience', json_decode(gt_b64u_dec($c), true)['aud'], 'https://fcm.googleapis.com');
 
+// Sharing and teams
+eq('Connection starts private', (int)gt_val("SELECT shared FROM categories WHERE user_id = 1 AND name = 'Connection'"), 0);
+eq('Physical starts shared', (int)gt_val("SELECT shared FROM categories WHERE user_id = 1 AND name = 'Physical'"), 1);
+gt_exec("INSERT INTO users (username, name, hash, created_at) VALUES ('kid', 'Kid', 'x', ?)", [date('c')]);
+$kid = (int)db()->lastInsertId();
+gt_setup_user($kid);
+eq('not teammates yet', gt_teammates(1, $kid), false);
+gt_exec("INSERT INTO teams (name, code, created_by, created_at) VALUES ('Fam', 'ABC234', 1, ?)", [date('c')]);
+$tid = (int)db()->lastInsertId();
+gt_exec('INSERT INTO team_members (team_id, user_id, joined_at) VALUES (?, 1, ?), (?, ?, ?)', [$tid, date('c'), $tid, $kid, date('c')]);
+eq('teammates', gt_teammates($kid, 1), true);
+$before = gt_shared_xp(1)['total'];
+eq('shared XP counts Physical', $before > 0, true);
+$view = gt_public_view(1);
+eq('view hides Connection', in_array('Connection', array_column($view['categories'], 'name'), true), false);
+eq('view shows Run goal', in_array('Run', array_column($view['goals'], 'title'), true), true);
+gt_exec('UPDATE goals SET hidden = 1 WHERE id = ?', [$gid]);
+$view = gt_public_view(1);
+eq('hidden goal drops out', in_array('Run', array_column($view['goals'], 'title'), true), false);
+eq('hidden goal XP drops out of team score', gt_shared_xp(1)['total'], 0);
+gt_exec('UPDATE goals SET hidden = 0 WHERE id = ?', [$gid]);
+gt_exec("UPDATE categories SET shared = 0 WHERE user_id = 1 AND name = 'Physical'");
+eq('unshared category drops out', in_array('Physical', array_column(gt_public_view(1)['categories'], 'name'), true), false);
+eq('heroes using private categories are hidden', in_array('indy', array_column(gt_public_view(1)['heroes'], 'preset'), true), false);
+gt_exec("UPDATE categories SET shared = 1 WHERE user_id = 1 AND name = 'Physical'");
+$t = gt_teams_for(1)[0];
+eq('team score adds members', $t['total_xp'], $before);
+eq('team has 2 members', count($t['members']), 2);
+
 array_map('unlink', glob("$dir/*"));
 @rmdir($dir);
 echo $fails ? "\n$fails failed\n" : "\nAll Hero Goals tests passed\n";

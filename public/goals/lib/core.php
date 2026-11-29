@@ -4,6 +4,7 @@ require_once __DIR__ . '/quotes.php';
 require_once __DIR__ . '/heroes.php';
 require_once __DIR__ . '/logic.php';
 require_once __DIR__ . '/push.php';
+require_once __DIR__ . '/teams.php';
 
 function gt_is_https() {
     if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') return true;
@@ -64,6 +65,7 @@ function gt_schema(PDO $pdo) {
     if ($ver === 4) { gt_migrate_5($pdo); $ver = 5; }
     if ($ver === 5) { gt_migrate_6($pdo); $ver = 6; }
     if ($ver === 6) { gt_migrate_7($pdo); $ver = 7; }
+    if ($ver === 7) { gt_migrate_8($pdo); $ver = 8; }
     if ($ver >= 1) return;
     $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec("
@@ -192,6 +194,7 @@ function gt_schema(PDO $pdo) {
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
     ");
     $pdo->exec('PRAGMA user_version = 7');
+    gt_migrate_8($pdo);
 }
 
 // v2: custom art for Bond (suit, car, pistol; no martini) and a Christus statue for Jesus.
@@ -342,6 +345,7 @@ function gt_setup_user($uid, $heroKeys = null) {
                 ->execute([$uid, $name, $emoji, $color, json_encode(gt_default_reminder()), $i++]);
         }
         gt_add_default_subs($pdo, $uid);
+        gt_default_privacy($uid);
     }
     if (!(int)gt_val('SELECT COUNT(*) FROM heroes WHERE user_id = ?', [$uid])) {
         foreach ($heroKeys ?? gt_default_heroes() as $key) gt_add_preset_hero($uid, $key);
