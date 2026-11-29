@@ -136,9 +136,9 @@ function gt_hero_levels($uid) {
     $u = gt_one('SELECT * FROM users WHERE id = ?', [$uid]);
     $cs = gt_category_status($uid, gt_now($u));
     $out = [];
+    $mixes = gt_hero_mixes($uid);
     foreach (gt_all('SELECT h.id FROM heroes h WHERE h.user_id = ? AND h.archived = 0', [$uid]) as $h) {
-        $mix = gt_all('SELECT category_id, pct FROM hero_mix WHERE hero_id = ?', [$h['id']]);
-        $out[(int)$h['id']] = gt_status_level(gt_hero_status($mix, $cs));
+        $out[(int)$h['id']] = gt_status_level(gt_hero_status($mixes[(int)$h['id']] ?? [], $cs));
     }
     return $out;
 }
@@ -326,16 +326,19 @@ function gt_state($u) {
     }
 
     $heroOut = [];
-    $mixes = [];
-    foreach (gt_all('SELECT m.* FROM hero_mix m JOIN heroes h ON h.id = m.hero_id WHERE h.user_id = ?', [$uid]) as $m) $mixes[(int)$m['hero_id']][] = ['category_id' => (int)$m['category_id'], 'pct' => (int)$m['pct']];
+    $mixes = gt_hero_mixes($uid);
+    $goalXp = [];
+    foreach (gt_all('SELECT goal_id, SUM(xp) x FROM completions WHERE user_id = ? GROUP BY goal_id', [$uid]) as $r) $goalXp[(int)$r['goal_id']] = (int)$r['x'];
     foreach (gt_all('SELECT * FROM heroes WHERE user_id = ? AND archived = 0 ORDER BY sort, id', [$uid]) as $h) {
         $hid = (int)$h['id'];
         $xp = 0; $charge = 0; $top = null; $topV = -1; $parts = [];
         foreach ($mixes[$hid] ?? [] as $m) {
-            $v = ($catXp[$m['category_id']] ?? 0) * $m['pct'] / 100;
+            $isGoal = !empty($m['goal_id']);
+            $v = ($isGoal ? ($goalXp[$m['goal_id']] ?? 0) : ($catXp[$m['category_id']] ?? 0)) * $m['pct'] / 100;
             $xp += $v;
             $charge += ($momentum[$m['category_id']] ?? 0) * $m['pct'] / 100;
-            $parts[] = $m + ['xp' => (int)round($v)];
+            $sk = $isGoal ? 'g' . $m['goal_id'] : $m['category_id'];
+            $parts[] = $m + ['xp' => (int)round($v), 'status' => $cs[$sk]['status'] ?? 0];
             $w = $v + $m['pct'] / 1000; // ties go to the bigger share
             if ($w > $topV) { $topV = $w; $top = $m['category_id']; }
         }

@@ -94,6 +94,7 @@ async function loadState() {
 // Women get the Lara Croft app icon; everyone else the adventurer.
 function applyIconSet(gender) {
   const f = gender === 'female';
+  try { localStorage.setItem('gh-gender', f ? 'female' : 'male'); } catch (e) { /* ignore */ }
   const set = (id, href) => { const el = document.getElementById(id); if (el && el.getAttribute('href') !== href) el.setAttribute('href', href); };
   set('mf', f ? 'manifest.php?g=f' : 'manifest.php');
   set('ati', f ? 'icons/f/apple-touch-icon.png' : 'icons/apple-touch-icon.png');
@@ -287,9 +288,15 @@ async function boot() {
   // Opening quote: shown on every launch; tap anywhere or wait to continue.
   const sp = document.getElementById('splash');
   if (sp) {
+    let f = false;
+    try { f = localStorage.getItem('gh-gender') === 'female'; } catch (e) { /* ignore */ }
+    const img = document.getElementById('sp-img');
+    if (img) img.src = f ? 'icons/f/icon-512.png' : 'icons/icon-512.png';
+    let stage = 'pic';
+    const toQuote = () => { if (stage !== 'pic') return; stage = 'quote'; sp.classList.add('quote'); setTimeout(go, 25000); };
     const go = () => { if (!sp.isConnected) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 600); };
-    sp.addEventListener('click', go);
-    setTimeout(go, 25000);
+    sp.addEventListener('click', () => { if (stage === 'pic') toQuote(); else go(); });
+    setTimeout(toQuote, 3000);
   }
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -878,15 +885,21 @@ function renderHeroes() {
   animateRings();
 }
 
+// Pick what powers a hero: whole categories and/or single goals (e.g. lifting, not cardio).
 function mixer(h) {
+  const row = (key, emoji, name, v, sub) => `<div class="mix-row ${sub ? 'sub' : ''} ${v ? '' : 'off'}"><label class="mix-pick"><input type="checkbox" data-mixon="${key}" ${v ? 'checked' : ''}><span>${emoji}</span></label>
+      <div><div class="small" style="font-weight:700">${esc(name)}</div><input type="range" min="0" max="100" step="5" value="${v}" data-mix="${key}"></div>
+      <span class="pct" data-pct="${key}">${v}%</span></div>`;
   const rows = topCats().map((c) => {
-    const m = h.mix.find((x) => x.category_id === c.id);
-    const v = m ? m.pct : 0;
-    return `<div class="mix-row ${v ? '' : 'off'}"><label class="mix-pick"><input type="checkbox" data-mixon="${c.id}" ${v ? 'checked' : ''}><span>${esc(c.emoji)}</span></label>
-      <div><div class="small" style="font-weight:700">${esc(c.name)}</div><input type="range" min="0" max="100" step="5" value="${v}" data-mix="${c.id}"></div>
-      <span class="pct" data-pct="${c.id}">${v}%</span></div>`;
+    const m = h.mix.find((x) => !x.goal_id && x.category_id === c.id);
+    const ids = familyIds(c);
+    const gs = (S ? S.goals : []).filter((g) => ids.includes(g.category_id));
+    const picked = gs.filter((g) => h.mix.some((x) => x.goal_id === g.id)).length;
+    const goalRows = gs.map((g) => { const gm = h.mix.find((x) => x.goal_id === g.id); return row('g' + g.id, '🎯', g.title, gm ? gm.pct : 0, true); }).join('');
+    return row('c' + c.id, esc(c.emoji), c.name, m ? m.pct : 0, false)
+      + (gs.length ? `<details class="mix-goals" ${picked ? 'open' : ''}><summary class="small">Or pick specific ${esc(c.name.toLowerCase())} goals${picked ? ` · ${picked} picked` : ''}</summary>${goalRows}</details>` : '');
   }).join('');
-  return `<div class="mixer"><p class="small muted" style="margin-top:0">Tick the categories that power this hero, then set each one's share. The shares must add up to 100%.</p>${rows}
+  return `<div class="mixer"><p class="small muted" style="margin-top:0">Tick what powers this hero: whole categories, or just the goals that fit (a Hulk might be all lifting, no cardio). Then set each share. The shares must add up to 100%.</p>${rows}
     <div class="mix-total"><div class="mix-bar"><i></i></div><b class="mix-sum">100%</b><button type="button" class="btn sm ghost" data-act="mix-even">Split evenly</button></div>
     <p class="small mix-hint"></p></div>`;
 }
@@ -912,7 +925,9 @@ function mixUpdate(box) {
   $$('[data-mixsave]', scope).forEach((b) => { b.disabled = !ok; });
   return ok;
 }
-function mixRead(box) { return $$('[data-mix]', box).map((i) => ({ category_id: +i.dataset.mix, pct: +i.value })).filter((m) => m.pct > 0); }
+function mixRead(box) {
+  return $$('[data-mix]', box).map((i) => { const k = i.dataset.mix; const id = +k.slice(1); return k[0] === 'g' ? { goal_id: id, pct: +i.value } : { category_id: id, pct: +i.value }; }).filter((m) => m.pct > 0);
+}
 function mixToggle(cb) {
   const box = cb.closest('.mixer');
   const r = $(`[data-mix="${cb.dataset.mixon}"]`, box);
@@ -930,12 +945,14 @@ function renderHero(id) {
   const totalPct = h.mix.reduce((s, m) => s + m.pct, 0) || 1;
   const makeup = h.mix.slice().sort((a, b) => b.pct - a.pct).map((m) => {
     const c = cat(m.category_id);
-    return `<div style="width:${(m.pct / totalPct) * 100}%;background:${esc(c.color)};height:100%" title="${esc(c.name)}"></div>`;
+    return `<div style="width:${(m.pct / totalPct) * 100}%;background:${esc(c.color)};height:100%;${m.goal_id ? 'opacity:.75' : ''}" title="${esc(m.goal_id ? m.title : c.name)}"></div>`;
   }).join('');
   const contrib = h.mix.slice().sort((a, b) => b.pct - a.pct).map((m) => {
     const c = cat(m.category_id);
-    return `<div class="list-item"><span style="font-size:20px">${esc(c.emoji)}</span><div class="grow"><b>${esc(c.name)}</b> <span class="muted small">· ${m.pct}% share</span>
-      <div class="bar thin" style="margin-top:6px;--c1:${esc(c.color)};--c2:${esc(c.color)}"><i style="width:0" data-w="${pct(c.status)}%"></i></div></div><b>${pct(c.status)}%</b></div>`;
+    const st = m.status !== undefined ? m.status : c.status;
+    const name = m.goal_id ? `${esc(m.title)} <span class="muted small">· ${esc(c.name)} goal</span>` : esc(c.name);
+    return `<div class="list-item"><span style="font-size:20px">${m.goal_id ? '🎯' : esc(c.emoji)}</span><div class="grow"><b>${name}</b> <span class="muted small">· ${m.pct}% share</span>
+      <div class="bar thin" style="margin-top:6px;--c1:${esc(c.color)};--c2:${esc(c.color)}"><i style="width:0" data-w="${pct(st)}%"></i></div></div><b>${pct(st)}%</b></div>`;
   }).join('');
   const n = h.ranks.length;
   const ladder = h.ranks.map((r, i) => {
@@ -970,9 +987,9 @@ function renderHero(id) {
     }).join('')}${heroLabel(h) ? `<p class="small muted evo-cap">Current look: <b style="color:var(--text)">${esc(heroLabel(h))}</b> · tap any picture to see its name</p>` : ''}</div>` : ''}
     <div class="section"><h2>Rank ladder</h2></div>
     <div class="card" style="${heroVars(h)}"><ul class="ladder">${ladder}</ul></div>
-    <div class="section"><h2>What powers it</h2><span class="small muted">Status of each category</span></div>
+    <div class="section"><h2>What powers it</h2><span class="small muted">Status of each part</span></div>
     <div class="card"><div style="display:flex;height:10px;border-radius:10px;overflow:hidden;margin-bottom:6px">${makeup}</div>${contrib || '<p class="muted">No categories yet.</p>'}</div>
-    <details class="card tune"><summary><b>⚙️ Tune the mix</b><span class="small muted">Pick categories and their share</span></summary>
+    <details class="card tune"><summary><b>⚙️ Tune the mix</b><span class="small muted">Pick categories or specific goals</span></summary>
       ${mixer(h)}<p class="small muted">Sub-categories count toward their main category. Saving recalculates the status from your last 3 months.</p><button class="btn primary block" data-act="mix-save" data-mixsave data-id="${h.id}">Save mix</button></details>
     <button class="btn danger block" style="margin-top:22px" data-act="hero-remove" data-id="${h.id}">Retire this hero</button>`;
   mixUpdate($('.mixer', app));

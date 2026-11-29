@@ -32,19 +32,28 @@ function check_username($name, $exceptId = 0) {
     if (gt_val('SELECT 1 FROM users WHERE lower(username) = lower(?) AND id != ?', [$name, $exceptId])) gt_fail('That username is taken.');
 }
 
+// A hero's mix: categories and/or single goals, with shares that add up to 100%.
 function save_mix($uid, $hid, $mix, $checkOnly = false) {
-    $cats = array_column(gt_all('SELECT id FROM categories WHERE user_id = ?', [$uid]), 'id');
-    $clean = [];
+    $cats = array_map('intval', array_column(gt_all('SELECT id FROM categories WHERE user_id = ?', [$uid]), 'id'));
+    $goals = array_map('intval', array_column(gt_all('SELECT id FROM goals WHERE user_id = ? AND archived = 0', [$uid]), 'id'));
+    $clean = []; $cleanG = [];
     foreach ((array)$mix as $m) {
-        $cid = (int)($m['category_id'] ?? 0);
-        $pct = (int)round((float)($m['pct'] ?? 0));
-        if ($pct > 0 && in_array($cid, array_map('intval', $cats), true)) $clean[$cid] = min(100, $pct);
+        $pct = min(100, (int)round((float)($m['pct'] ?? 0)));
+        if ($pct <= 0) continue;
+        if (!empty($m['goal_id'])) {
+            if (in_array((int)$m['goal_id'], $goals, true)) $cleanG[(int)$m['goal_id']] = $pct;
+        } elseif (in_array((int)($m['category_id'] ?? 0), $cats, true)) {
+            $clean[(int)$m['category_id']] = $pct;
+        }
     }
-    if (!$clean) gt_fail('Give this hero at least one category.');
-    if (array_sum($clean) !== 100) gt_fail('The shares need to add up to 100% (they add up to ' . array_sum($clean) . '% now).');
+    if (!$clean && !$cleanG) gt_fail('Give this hero at least one category or goal.');
+    $sum = array_sum($clean) + array_sum($cleanG);
+    if ($sum !== 100) gt_fail("The shares need to add up to 100% (they add up to $sum% now).");
     if ($checkOnly) return;
     gt_exec('DELETE FROM hero_mix WHERE hero_id = ?', [$hid]);
+    gt_exec('DELETE FROM hero_mix_goals WHERE hero_id = ?', [$hid]);
     foreach ($clean as $cid => $pct) gt_exec('INSERT INTO hero_mix (hero_id, category_id, pct) VALUES (?, ?, ?)', [$hid, $cid, $pct]);
+    foreach ($cleanG as $gid => $pct) gt_exec('INSERT INTO hero_mix_goals (hero_id, goal_id, pct) VALUES (?, ?, ?)', [$hid, $gid, $pct]);
 }
 
 try {

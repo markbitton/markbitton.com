@@ -196,6 +196,31 @@ eq('later goal is off the check-in list', in_array($sg, array_column(gt_checkin_
 gt_exec('UPDATE goals SET later_until = NULL WHERE id = ?', [$sg]);
 eq('week tally has 7 slots for a daily goal', gt_week_tally(gt_goal($sid, $sg), $snow)['slots'], 7);
 
+// Heroes tuned to single goals
+gt_exec('DELETE FROM completions WHERE user_id = ?', [$sid]);
+gt_exec('UPDATE goals SET archived = 1 WHERE user_id = ? AND id != ?', [$sid, $sg]);
+gt_exec("INSERT INTO goals (user_id, category_id, title, cadence, target, created_at) VALUES (?, ?, 'Cardio', 'daily', 1, ?)", [$sid, $sphys, $snow->modify('-120 days')->format('Y-m-d')]);
+$cardio = (int)db()->lastInsertId();
+gt_exec('UPDATE goals SET created_at = ? WHERE id = ?', [$snow->modify('-120 days')->format('Y-m-d'), $sg]);
+$logDays(120, 1, 100000); // only the first goal (lifting) every day
+$hulk = (int)gt_val('SELECT id FROM heroes WHERE user_id = ? ORDER BY id LIMIT 1', [$sid]);
+$mixOf = function ($items) use ($sid, $hulk) {
+    gt_exec('DELETE FROM hero_mix WHERE hero_id = ?', [$hulk]);
+    gt_exec('DELETE FROM hero_mix_goals WHERE hero_id = ?', [$hulk]);
+    foreach ($items as $it) {
+        if (isset($it['goal_id'])) gt_exec('INSERT INTO hero_mix_goals (hero_id, goal_id, pct) VALUES (?, ?, ?)', [$hulk, $it['goal_id'], $it['pct']]);
+        else gt_exec('INSERT INTO hero_mix (hero_id, category_id, pct) VALUES (?, ?, ?)', [$hulk, $it['category_id'], $it['pct']]);
+    }
+    $su = gt_one('SELECT * FROM users WHERE id = ?', [$sid]);
+    foreach (gt_state($su)['heroes'] as $h) if ($h['id'] === $hulk) return $h;
+};
+eq('hero on the lifting goal alone is full', $mixOf([['goal_id' => $sg, 'pct' => 100]])['status'], 1.0);
+eq('hero on the skipped goal alone is zero', $mixOf([['goal_id' => $cardio, 'pct' => 100]])['status'], 0.0);
+$hh = $mixOf([['goal_id' => $sg, 'pct' => 80], ['goal_id' => $cardio, 'pct' => 20]]);
+eq('80/20 lifting/cardio mix is about 80%', round($hh['status'], 2), 0.8);
+eq('goal parts carry their title and status', [$hh['mix'][0]['title'] ?? null, $hh['mix'][0]['status'] ?? null], ['Pushups', 1.0]);
+eq('category-only mix is about half', round($mixOf([['category_id' => $sphys, 'pct' => 100]])['status'], 1), 0.6);
+
 array_map('unlink', glob("$dir/*"));
 @rmdir($dir);
 echo $fails ? "\n$fails failed\n" : "\nAll Hero Goals tests passed\n";

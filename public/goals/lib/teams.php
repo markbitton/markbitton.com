@@ -110,9 +110,12 @@ function gt_public_view($uid) {
     $cats = array_values(array_filter($s['categories'], function ($c) use ($vis) { return isset($vis[$c['id']]); }));
     $goals = array_values(array_filter($s['goals'], function ($g) use ($vis, $hidden) { return isset($vis[$g['category_id']]) && !isset($hidden[$g['id']]); }));
     $goals = array_map(function ($g) { unset($g['why'], $g['reminder'], $g['snoozed']); return $g; }, $goals);
-    $heroes = array_values(array_filter($s['heroes'], function ($h) use ($vis) {
+    $heroes = array_values(array_filter($s['heroes'], function ($h) use ($vis, $hidden) {
         if (!$h['mix']) return false;
-        foreach ($h['mix'] as $m) if (!isset($vis[$m['category_id']])) return false;
+        foreach ($h['mix'] as $m) {
+            if (!isset($vis[$m['category_id']])) return false;
+            if (!empty($m['goal_id']) && isset($hidden[$m['goal_id']])) return false;
+        }
         return true;
     }));
     $history = [];

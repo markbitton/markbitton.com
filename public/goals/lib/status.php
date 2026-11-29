@@ -35,7 +35,7 @@ function gt_adherence($uid, DateTimeImmutable $now, $span) {
         $counts[(int)$r['goal_id']][$r['period']] = (int)$r['n'];
     }
     $cats = array_map('intval', array_column(gt_all('SELECT id FROM categories WHERE user_id = ?', [$uid]), 'id'));
-    $num = []; $den = [];
+    $num = []; $den = []; $grow = [];
     foreach ($cats as $c) { $num[$c] = array_fill(0, $span, 0.0); $den[$c] = array_fill(0, $span, 0.0); }
     $todayKey = $today->format('Y-m-d');
     foreach ($goals as $g) {
@@ -47,10 +47,13 @@ function gt_adherence($uid, DateTimeImmutable $now, $span) {
         $born = substr((string)$g['created_at'], 0, 10);
         $curPeriod = gt_period($g['cadence'], $now);
         $cache = [];
+        $grow[$gid] = array_fill(0, $span, null);
+        $prev = null;
         for ($i = 0; $i < $span; $i++) {
             $d = $today->modify('-' . ($span - 1 - $i) . ' days');
             $key = $d->format('Y-m-d');
-            if ($key < $born || !gt_scheduled_on($g, $d)) continue;
+            if ($key < $born) continue;
+            if (!gt_scheduled_on($g, $d)) { $grow[$gid][$i] = $prev; continue; } // off days keep the last result
             $p = gt_period($g['cadence'], $d);
             if (!isset($cache[$p])) {
                 $n = $counts[$gid][$p] ?? 0;
@@ -67,7 +70,8 @@ function gt_adherence($uid, DateTimeImmutable $now, $span) {
                 }
             }
             $s = $cache[$p];
-            if ($s === null) continue; // not judged yet
+            if ($s === null) { $grow[$gid][$i] = $prev; continue; } // not judged yet
+            $grow[$gid][$i] = $prev = $s;
             foreach ($targets as $t) {
                 if (!isset($num[$t])) continue;
                 $num[$t][$i] += $w * $s;
@@ -83,6 +87,12 @@ function gt_adherence($uid, DateTimeImmutable $now, $span) {
         $last = $span - 1;
         if ($span > 1) $row[$last] = max($row[$last] ?? 0, $row[$last - 1] ?? 0);
         $out[$c] = $row;
+    }
+    // Single goals too (keyed "g<id>"), so a hero can be tuned to specific goals.
+    foreach ($grow as $gid => $row) {
+        $last = $span - 1;
+        if ($span > 1) $row[$last] = max($row[$last] ?? 0, $row[$last - 1] ?? 0);
+        $out['g' . $gid] = $row;
     }
     return $out;
 }
@@ -126,8 +136,36 @@ function gt_status_rank($ranks, $status) {
     return ['now' => $ranks[$i], 'next' => $ranks[$i + 1], 'next_status' => round(($i + 1) / ($n - 1), 4)];
 }
 
+// A hero's status: its mix of categories and single goals, weighted by share.
 function gt_hero_status($mix, $catStatus, $key = 'status') {
-    $s = 0;
-    foreach ($mix as $m) $s += ($catStatus[(int)$m['category_id']][$key] ?? 0) * $m['pct'] / 100;
-    return min(1.0, $s);
+    $s = 0; $tot = 0;
+    foreach ($mix as $m) {
+        $k = !empty($m['goal_id']) ? 'g' . (int)$m['goal_id'] : (int)$m['category_id'];
+        $s += ($catStatus[$k][$key] ?? 0) * $m['pct'];
+        $tot += $m['pct'];
+    }
+    return $tot > 0 ? min(1.0, $s / $tot) : 0.0;
+}
+
+// Every hero's mix for a person: [hero id => [['category_id', 'pct'] or ['goal_id', 'category_id', 'title', 'pct']]].
+function gt_hero_mixes($uid) {
+    $out = [];
+    foreach (gt_all('SELECT m.* FROM hero_mix m JOIN heroes h ON h.id = m.hero_id WHERE h.user_id = ?', [$uid]) as $m) {
+        $out[(int)$m['hero_id']][] = ['category_id' => (int)$m['category_id'], 'pct' => (int)$m['pct']];
+    }
+    foreach (gt_all('SELECT m.hero_id, m.goal_id, m.pct, g.category_id, g.title FROM hero_mix_goals m JOIN heroes h ON h.id = m.hero_id JOIN goals g ON g.id = m.goal_id AND g.archived = 0 WHERE h.user_id = ?', [$uid]) as $m) {
+        $out[(int)$m['hero_id']][] = ['goal_id' => (int)$m['goal_id'], 'category_id' => (int)$m['category_id'], 'title' => $m['title'], 'pct' => (int)$m['pct']];
+    }
+    return $out;
+}
+
+// v12: heroes can be tuned to single goals as well as categories.
+function gt_migrate_12(PDO $pdo) {
+    $pdo->exec('CREATE TABLE IF NOT EXISTS hero_mix_goals (
+        hero_id INTEGER NOT NULL REFERENCES heroes(id) ON DELETE CASCADE,
+        goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+        pct INTEGER NOT NULL,
+        PRIMARY KEY (hero_id, goal_id)
+    )');
+    $pdo->exec('PRAGMA user_version = 12');
 }
