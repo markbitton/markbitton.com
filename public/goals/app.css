@@ -390,3 +390,4 @@ details.tune > summary b { white-space: nowrap; }
 .mix-hint { margin: 8px 0 0; color: #4ade80; }
 .mix-hint.bad { color: #f87171; }
 button[disabled].primary { opacity: .45; cursor: not-allowed; }
+.times-row .any { font-style: normal; }

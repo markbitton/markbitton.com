@@ -36,12 +36,13 @@ function gt_scheduled_on($g, DateTimeImmutable $d) {
 function gt_period_label($g) {
     $t = (int)$g['target'];
     switch ($g['cadence']) {
-        case 'daily': return 'Every day';
+        case 'daily': return $t > 1 ? "{$t}× a day" : 'Every day';
         case 'days':
             $names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
             $on = [];
             foreach ($names as $i => $n) if ((int)$g['days'] & (1 << $i)) $on[] = $n;
-            return count($on) === 7 ? 'Every day' : implode(' · ', $on);
+            $txt = count($on) === 7 ? 'Every day' : implode(' · ', $on);
+            return $t > 1 ? "{$t}× · $txt" : $txt;
         case 'weekly': return $t > 1 ? "{$t}× a week" : 'Weekly';
         case 'monthly': return $t > 1 ? "{$t}× a month" : 'Monthly';
         case 'annual': return $t > 1 ? "{$t}× a year" : 'This year';
@@ -53,11 +54,11 @@ function gt_expected_week_xp($g) {
     $p = (int)$g['points'];
     $t = max(1, (int)$g['target']);
     switch ($g['cadence']) {
-        case 'daily': return 7 * $p;
+        case 'daily': return 7 * $t * $p;
         case 'days':
             $n = 0;
             for ($i = 0; $i < 7; $i++) if ((int)$g['days'] & (1 << $i)) $n++;
-            return $n * $p;
+            return $n * $t * $p;
         case 'weekly': return $t * $p;
         case 'monthly': return $t * $p * 7 / 30.4;
         case 'annual': return $t * $p * 7 / 365;

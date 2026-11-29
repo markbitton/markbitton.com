@@ -156,7 +156,7 @@ try {
         $cad = in_array($in['cadence'] ?? '', GT_CADENCES, true) ? $in['cadence'] : 'daily';
         $days = max(0, min(127, (int)($in['days'] ?? 127)));
         if ($cad === 'days' && !$days) gt_fail('Pick at least one day of the week.');
-        $target = in_array($cad, ['daily', 'days'], true) ? 1 : max(1, min(365, (int)($in['target'] ?? 1)));
+        $target = max(1, min(365, (int)($in['target'] ?? 1)));
         $points = max(1, min(5000, (int)($in['points'] ?? GT_DEFAULT_POINTS[$cad])));
         $rem = array_key_exists('reminder', $in) && $in['reminder'] !== null ? json_encode(gt_reminder_clean($in['reminder'])) : null;
         $why = str_in($in, 'why', 300);

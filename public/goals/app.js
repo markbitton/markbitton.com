@@ -61,7 +61,7 @@ const STARTERS = {
 };
 
 const CADENCES = [['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['annual', 'Yearly'], ['days', 'Pick days']];
-const PER = { weekly: 'week', monthly: 'month', annual: 'year' };
+const PER = { daily: 'day', weekly: 'week', monthly: 'month', annual: 'year', days: 'day' };
 const POINTS = { daily: 10, days: 15, weekly: 30, monthly: 80, annual: 300 };
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -470,7 +470,7 @@ function ciStep(step, extra = {}) {
   const c = cat(g.category_id);
   const q = item.quote;
   const question = g.target > 1
-    ? `${g.count} of ${g.target} done ${g.cadence === 'weekly' ? 'this week' : g.cadence === 'monthly' ? 'this month' : 'this year'}. Did you do another one?`
+    ? `${g.count} of ${g.target} done ${g.cadence === 'weekly' ? 'this week' : g.cadence === 'monthly' ? 'this month' : g.cadence === 'annual' ? 'this year' : 'today'}. Did you do another one?`
     : g.cadence === 'daily' || g.cadence === 'days' ? 'Have you done it today?'
     : g.cadence === 'weekly' ? 'Have you done it this week?' : g.cadence === 'monthly' ? 'Have you done it this month?' : 'Have you done it this year?';
   const goalHead = `<div class="ask-goal"><span>${esc(c.emoji)}</span>${esc(catPath(c))}${item.kind === 'followup' ? ' · checking back in' : ''}</div><h2>${esc(g.title)}</h2>${g.why ? `<p class="muted" style="margin:6px 0 0">${esc(g.why)}</p>` : ''}`;
@@ -833,7 +833,7 @@ function goalSheet(g, catId) {
       <label class="field"><span>How often</span></label>
       <div class="seg" data-cadence="${g.cadence}" style="margin-top:-8px">${CADENCES.map(([k, l]) => `<button type="button" class="${g.cadence === k ? 'on' : ''}" data-act="cadence" data-c="${k}">${l}</button>`).join('')}</div>
       <div class="days-row" ${g.cadence === 'days' ? '' : 'hidden'} style="margin-top:12px"><div class="daypick">${DAYS.map((d, i) => `<button type="button" class="${g.days & (1 << i) ? 'on' : ''}" data-act="day" data-i="${i}">${d}</button>`).join('')}</div></div>
-      <div class="target-row times-row" ${PER[g.cadence] ? '' : 'hidden'}><input type="number" name="target" min="1" max="365" value="${g.target}" inputmode="numeric" aria-label="How many times"><span>times a <b class="per">${PER[g.cadence] || 'week'}</b>, any days you like</span></div>
+      <div class="target-row times-row" ${PER[g.cadence] ? '' : 'hidden'}><input type="number" name="target" min="1" max="365" value="${g.target}" inputmode="numeric" aria-label="How many times"><span>times a <b class="per">${PER[g.cadence] || 'day'}</b><i class="any">${['weekly', 'monthly', 'annual'].includes(g.cadence) ? ', any days you like' : ''}</i></span></div>
       <div class="row" style="margin-top:12px"><label class="field grow"><span>XP each time</span><input type="number" name="points" min="1" max="5000" value="${g.points}"></label></div>
       <label class="field"><span>Why it matters (shown at check-in)</span><input type="text" name="why" value="${esc(g.why)}" maxlength="300" placeholder="Optional"></label>
       <label class="field"><span>Check-in notifications</span></label>
@@ -1194,6 +1194,7 @@ const ACTS = {
     $('.days-row', f).hidden = el.dataset.c !== 'days';
     $('.target-row', f).hidden = !PER[el.dataset.c];
     if (PER[el.dataset.c]) $('.per', f).textContent = PER[el.dataset.c];
+    $('.any', f).textContent = ['weekly', 'monthly', 'annual'].includes(el.dataset.c) ? ', any days you like' : '';
     if (!f.dataset.id) $('[name=points]', f).value = POINTS[el.dataset.c];
   },
   day: (el) => el.classList.toggle('on'),
