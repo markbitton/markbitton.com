@@ -1150,7 +1150,7 @@ function renderProgress() {
 // ---------- Settings ----------
 function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
 let installEvt = null;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
+window.addEventListener('beforeinstallprompt', (e) => { installEvt = e; }); // no preventDefault, so Chrome can show its own install banner too
 window.addEventListener('appinstalled', () => { installEvt = null; toast('Goal Hero is on your home screen'); });
 function installBanner() {
   if (isStandalone()) return '';
