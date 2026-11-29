@@ -634,15 +634,55 @@ function renderHeroes() {
   animateRings();
 }
 
+function mixer(h) {
+  const rows = topCats().map((c) => {
+    const m = h.mix.find((x) => x.category_id === c.id);
+    const v = m ? m.pct : 0;
+    return `<div class="mix-row ${v ? '' : 'off'}"><label class="mix-pick"><input type="checkbox" data-mixon="${c.id}" ${v ? 'checked' : ''}><span>${esc(c.emoji)}</span></label>
+      <div><div class="small" style="font-weight:700">${esc(c.name)}</div><input type="range" min="0" max="100" step="5" value="${v}" data-mix="${c.id}"></div>
+      <span class="pct" data-pct="${c.id}">${v}%</span></div>`;
+  }).join('');
+  return `<div class="mixer"><p class="small muted" style="margin-top:0">Tick the categories that power this hero, then set each one's share. The shares must add up to 100%.</p>${rows}
+    <div class="mix-total"><div class="mix-bar"><i></i></div><b class="mix-sum">100%</b><button type="button" class="btn sm ghost" data-act="mix-even">Split evenly</button></div>
+    <p class="small mix-hint"></p></div>`;
+}
+function mixUpdate(box) {
+  if (!box) return false;
+  let total = 0;
+  $$('[data-mix]', box).forEach((i) => {
+    const on = $(`[data-mixon="${i.dataset.mix}"]`, box).checked;
+    if (!on) i.value = 0;
+    i.disabled = !on;
+    i.closest('.mix-row').classList.toggle('off', !on);
+    $(`[data-pct="${i.dataset.mix}"]`, box).textContent = i.value + '%';
+    total += +i.value;
+  });
+  const ok = total === 100;
+  $('.mix-sum', box).textContent = total + '%';
+  $('.mix-total', box).classList.toggle('ok', ok);
+  $('.mix-bar i', box).style.width = Math.min(100, total) + '%';
+  const hint = $('.mix-hint', box);
+  hint.textContent = ok ? 'Adds up to 100%. Good to go.' : total > 100 ? `${total - 100}% too much. Lower a share to save.` : `${100 - total}% left to give out.`;
+  hint.classList.toggle('bad', !ok);
+  const scope = box.closest('form, details, .sheet') || document;
+  $$('[data-mixsave]', scope).forEach((b) => { b.disabled = !ok; });
+  return ok;
+}
+function mixRead(box) { return $$('[data-mix]', box).map((i) => ({ category_id: +i.dataset.mix, pct: +i.value })).filter((m) => m.pct > 0); }
+function mixToggle(cb) {
+  const box = cb.closest('.mixer');
+  const r = $(`[data-mix="${cb.dataset.mixon}"]`, box);
+  if (cb.checked) {
+    const used = $$('[data-mix]', box).reduce((t, i) => t + (+i.value), 0);
+    r.disabled = false;
+    r.value = Math.max(5, 100 - used);
+  }
+  mixUpdate(box);
+}
+
 function renderHero(id) {
   const h = S.heroes.find((x) => x.id === id);
   if (!h) { location.hash = '#/heroes'; return; }
-  const mixRows = topCats().map((c) => {
-    const m = h.mix.find((x) => x.category_id === c.id);
-    return `<div class="mix-row"><span style="font-size:22px;text-align:center">${esc(c.emoji)}</span>
-      <div><div class="small" style="font-weight:700">${esc(c.name)}</div><input type="range" min="0" max="100" step="5" value="${m ? m.pct : 0}" data-mix="${c.id}"></div>
-      <span class="pct" data-pct="${c.id}">${m ? m.pct : 0}%</span></div>`;
-  }).join('');
   const totalPct = h.mix.reduce((s, m) => s + m.pct, 0) || 1;
   const makeup = h.mix.slice().sort((a, b) => b.pct - a.pct).map((m) => {
     const c = cat(m.category_id);
@@ -684,9 +724,10 @@ function renderHero(id) {
     <div class="card" style="${heroVars(h)}"><ul class="ladder">${ladder}</ul></div>
     <div class="section"><h2>What powers it</h2></div>
     <div class="card"><div style="display:flex;height:10px;border-radius:10px;overflow:hidden;margin-bottom:6px">${makeup}</div>${contrib || '<p class="muted">No categories yet.</p>'}</div>
-    <details class="card tune"><summary><b>⚙️ Tune the mix</b><span class="small muted">Choose what powers this hero</span></summary><p class="small muted" style="margin-top:0">How much of each category's XP flows into this hero. Use 0% to leave a category out. Sub-categories count toward their main category. Changing the mix recalculates the level from all your history.</p>
-      ${mixRows}<button class="btn primary block" style="margin-top:10px" data-act="mix-save" data-id="${h.id}">Save mix</button></details>
+    <details class="card tune"><summary><b>⚙️ Tune the mix</b><span class="small muted">Pick categories and their share</span></summary>
+      ${mixer(h)}<p class="small muted">Sub-categories count toward their main category. Saving recalculates the level from all your history.</p><button class="btn primary block" data-act="mix-save" data-mixsave data-id="${h.id}">Save mix</button></details>
     <button class="btn danger block" style="margin-top:22px" data-act="hero-remove" data-id="${h.id}">Retire this hero</button>`;
+  mixUpdate($('.mixer', app));
   animateRings();
 }
 
@@ -700,10 +741,7 @@ function gallerySheet(selectMode = false, selected = []) {
 function heroEditSheet(h) {
   const isNew = !h;
   h = h || { name: '', meter: '', emoji: '⭐', color: '#38bdf8', color2: '#0b1640', tagline: '', ranks: ['Rookie', 'Contender', 'Challenger', 'Pro', 'All-Star', 'Champion', 'Hall of Famer', 'Legend'], mix: [] };
-  const mix = topCats().map((c) => {
-    const m = h.mix.find((x) => x.category_id === c.id);
-    return `<div class="mix-row"><span style="font-size:22px;text-align:center">${esc(c.emoji)}</span><div><div class="small" style="font-weight:700">${esc(c.name)}</div><input type="range" min="0" max="100" step="5" value="${m ? m.pct : 0}" data-mix="${c.id}"></div><span class="pct" data-pct="${c.id}">${m ? m.pct : 0}%</span></div>`;
-  }).join('');
+  const mix = mixer(h);
   sheet(`<h2>${isNew ? 'Create a hero' : 'Customize hero'}</h2>
     <form data-form="hero" data-id="${h.id || ''}">
       <div class="row"><label class="field" style="width:84px"><span>Icon</span><input type="text" name="emoji" value="${esc(h.emoji)}" maxlength="16" style="text-align:center;font-size:24px"></label>
@@ -716,8 +754,9 @@ function heroEditSheet(h) {
       <label class="field"><span>Ranks (one per line, a new one every 2 levels)</span><textarea name="ranks" rows="6">${esc(h.ranks.join('\n'))}</textarea></label>
       ${isNew ? `<div class="small muted" style="font-weight:700;margin-bottom:4px">WHAT POWERS IT</div>${mix}` : ''}
       <p class="err"></p>
-      <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">${isNew ? 'Create hero' : 'Save'}</button></div>
+      <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" ${isNew ? 'data-mixsave' : ''}>${isNew ? 'Create hero' : 'Save'}</button></div>
     </form>`);
+  if (isNew) mixUpdate($('.sheet .mixer'));
 }
 
 // ---------- Goals & categories ----------
@@ -1121,8 +1160,20 @@ const ACTS = {
   'hero-remove': (el) => sheet(`<h2>Retire this hero?</h2><p class="muted">Its meter goes away. Your XP stays in your categories, so you can bring the hero back later at the same level.</p>
     <div class="actions"><button class="btn" data-close>Keep</button><button class="btn danger" data-act="hero-remove-yes" data-id="${el.dataset.id}">Retire</button></div>`),
   'hero-remove-yes': async (el) => { closeSheet(); try { await api('hero_remove', { id: +el.dataset.id }); location.hash = '#/heroes'; } catch (e) { toast(e.message); } },
+  'mix-even': (el) => {
+    const box = el.closest('.mixer');
+    const on = $$('[data-mixon]', box).filter((c) => c.checked);
+    if (!on.length) return toast('Tick at least one category first.');
+    const base = Math.floor(100 / on.length / 5) * 5;
+    let left = 100 - base * on.length;
+    on.forEach((c) => { const add = left >= 5 ? 5 : 0; left -= add; $(`[data-mix="${c.dataset.mixon}"]`, box).value = base + add; });
+    if (left > 0) { const i = $(`[data-mix="${on[0].dataset.mixon}"]`, box); i.value = +i.value + left; }
+    mixUpdate(box);
+  },
   'mix-save': async (el) => {
-    const mix = $$('[data-mix]').map((i) => ({ category_id: +i.dataset.mix, pct: +i.value }));
+    const box = $('.mixer', app);
+    if (!mixUpdate(box)) return toast('The shares need to add up to 100%.');
+    const mix = mixRead(box);
     try { await api('hero_mix', { id: +el.dataset.id, mix }); toast('Mix saved'); rerender(); } catch (e) { toast(e.message); }
   },
   'goal-new': (el) => goalSheet(null, el.dataset.cat ? +el.dataset.cat : null),
@@ -1183,7 +1234,11 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('input', (e) => {
   const r = e.target.closest('[data-mix]');
-  if (r) { const p = $(`[data-pct="${r.dataset.mix}"]`, r.closest('form, .card, .sheet') || document); if (p) p.textContent = r.value + '%'; }
+  if (r) mixUpdate(r.closest('.mixer'));
+});
+document.addEventListener('change', (e) => {
+  const cb = e.target.closest('[data-mixon]');
+  if (cb) mixToggle(cb);
 });
 
 // ---------- Forms ----------
@@ -1245,7 +1300,7 @@ const FORMS = {
   async hero(f, d) {
     const payload = { evolve: !!(f.elements.evolve && f.elements.evolve.checked), id: f.dataset.id ? +f.dataset.id : null, name: d.name, meter: d.meter, emoji: d.emoji, color: d.color, color2: d.color2, tagline: d.tagline, ranks: d.ranks.split('\n') };
     if (f.dataset.id) payload.mix = S.heroes.find((h) => h.id === +f.dataset.id).mix;
-    else payload.mix = $$('[data-mix]', f).map((i) => ({ category_id: +i.dataset.mix, pct: +i.value }));
+    else { if (!mixUpdate($('.mixer', f))) throw new Error('The shares need to add up to 100%.'); payload.mix = mixRead($('.mixer', f)); }
     const r = await api('hero_save', payload);
     closeSheet();
     location.hash = `#/hero/${r.id}`;

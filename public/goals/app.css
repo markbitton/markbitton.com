@@ -377,3 +377,16 @@ details.tune > summary b { white-space: nowrap; }
 .times-row input { width: 76px; text-align: center; font-size: 18px; font-weight: 800; }
 .times-row span { color: var(--muted); font-size: 14px; }
 .times-row b { color: var(--text); }
+.mix-row { grid-template-columns: 44px 1fr 54px; }
+.mix-row.off > div, .mix-row.off .pct { opacity: .4; }
+.mix-pick { display: flex; align-items: center; gap: 4px; cursor: pointer; font-size: 20px; }
+.mix-pick input { width: 18px; height: 18px; accent-color: var(--gold); margin: 0; }
+.mix-total { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line2); }
+.mix-bar { flex: 1; height: 10px; border-radius: 10px; background: #0b0d14; overflow: hidden; }
+.mix-bar i { display: block; height: 100%; width: 0; background: #f87171; border-radius: 10px; transition: width .2s; }
+.mix-total.ok .mix-bar i { background: #4ade80; }
+.mix-sum { font-variant-numeric: tabular-nums; min-width: 46px; text-align: right; color: #f87171; }
+.mix-total.ok .mix-sum { color: #4ade80; }
+.mix-hint { margin: 8px 0 0; color: #4ade80; }
+.mix-hint.bad { color: #f87171; }
+button[disabled].primary { opacity: .45; cursor: not-allowed; }

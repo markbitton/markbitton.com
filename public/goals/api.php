@@ -32,7 +32,7 @@ function check_username($name, $exceptId = 0) {
     if (gt_val('SELECT 1 FROM users WHERE lower(username) = lower(?) AND id != ?', [$name, $exceptId])) gt_fail('That username is taken.');
 }
 
-function save_mix($uid, $hid, $mix) {
+function save_mix($uid, $hid, $mix, $checkOnly = false) {
     $cats = array_column(gt_all('SELECT id FROM categories WHERE user_id = ?', [$uid]), 'id');
     $clean = [];
     foreach ((array)$mix as $m) {
@@ -41,6 +41,8 @@ function save_mix($uid, $hid, $mix) {
         if ($pct > 0 && in_array($cid, array_map('intval', $cats), true)) $clean[$cid] = min(100, $pct);
     }
     if (!$clean) gt_fail('Give this hero at least one category.');
+    if (array_sum($clean) !== 100) gt_fail('The shares need to add up to 100% (they add up to ' . array_sum($clean) . '% now).');
+    if ($checkOnly) return;
     gt_exec('DELETE FROM hero_mix WHERE hero_id = ?', [$hid]);
     foreach ($clean as $cid => $pct) gt_exec('INSERT INTO hero_mix (hero_id, category_id, pct) VALUES (?, ?, ?)', [$hid, $cid, $pct]);
 }
@@ -242,11 +244,12 @@ try {
             $icons = $cat && !empty($in['evolve']) ? json_encode($cat['icons'], JSON_UNESCAPED_UNICODE) : null;
             gt_exec('UPDATE heroes SET icons = ? WHERE id = ?', [$icons, $hid]);
         } else {
+            save_mix($uid, 0, $in['mix'] ?? [], true);
             $sort = (int)gt_val('SELECT COALESCE(MAX(sort), -1) + 1 FROM heroes WHERE user_id = ?', [$uid]);
             gt_exec('INSERT INTO heroes (user_id, preset, name, meter, emoji, color, color2, tagline, ranks, icon, sort) VALUES (?,NULL,?,?,?,?,?,?,?,\'star\',?)', array_merge([$uid], $vals, [$sort]));
             $hid = (int)db()->lastInsertId();
         }
-        save_mix($uid, $hid, $in['mix'] ?? []);
+        if (empty($in['id'])) save_mix($uid, $hid, $in['mix'] ?? []);
         if (empty($in['id'])) {
             $h = gt_hero_levels($uid);
             gt_exec('UPDATE heroes SET seen_level = ? WHERE id = ?', [$h[$hid] ?? 1, $hid]);
