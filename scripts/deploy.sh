@@ -88,6 +88,27 @@ else
   api2 Fileman mkdir --data-urlencode "path=$HOMEDIR" -d name=loan-center-data -d permissions=0700 >/dev/null
 fi
 
+say "Making sure Hero Goals' private data folder exists"
+GOALS_DATA="$HOMEDIR/goals-data"
+if SOFT=1 uapi Fileman list_files -G --data-urlencode "dir=$HOMEDIR" | jq -e '.data[]? | select(.file == "goals-data")' >/dev/null; then
+  say "goals-data already exists"
+else
+  api2 Fileman mkdir --data-urlencode "path=$HOMEDIR" -d name=goals-data -d permissions=0700 >/dev/null
+fi
+# The secret key the cron job uses to run check-ins. Made once, never printed.
+CRON_KEY=""
+keyfile=$(SOFT=1 uapi Fileman get_file_content -G --data-urlencode "dir=$GOALS_DATA" --data-urlencode "file=cron_key.txt")
+if [ "$(jq -r '.status' <<<"$keyfile")" = 1 ]; then
+  CRON_KEY=$(jq -r '.data.content' <<<"$keyfile" | tr -d '[:space:]')
+fi
+if [ "${#CRON_KEY}" -lt 20 ]; then
+  CRON_KEY=$(openssl rand -hex 24)
+  uapi Fileman save_file_content --data-urlencode "dir=$GOALS_DATA" --data-urlencode "file=cron_key.txt" \
+    --data-urlencode "content=$CRON_KEY" >/dev/null
+  say "Made a new check-in key"
+fi
+echo "::add-mask::$CRON_KEY"
+
 # First password for the Loan Center. Only a bcrypt hash of a long random
 # password is stored here; it is written once, only if no password exists yet,
 # and is changed from the Loan Center's Password page after first sign-in.
@@ -142,6 +163,39 @@ else
   fi
 fi
 
+# ---------- Hero Goals: subdomain + check-in cron job ----------
+GOALS_HOST="goals.$SITE_DOMAIN"
+if jq -e --arg d "$GOALS_HOST" '(.data.sub_domains // []) | map(select(type == "object" and .domain == $d)) | length > 0' <<<"$data" >/dev/null; then
+  say "$GOALS_HOST already set up"
+else
+  say "Creating $GOALS_HOST (points at the goals folder)"
+  rel="${DOCROOT#"$HOMEDIR"/}/goals"
+  out=$(SOFT=1 api2 SubDomain addsubdomain -d domain=goals --data-urlencode "rootdomain=$SITE_DOMAIN" --data-urlencode "dir=$rel" -d disallowdot=1)
+  if [ "$(jq -r '.cpanelresult.event.result // 0' <<<"$out" 2>/dev/null)" = 1 ] && [ "$(jq -r '.cpanelresult.data[0].result // 1' <<<"$out" 2>/dev/null)" != 0 ]; then
+    say "Created $GOALS_HOST"
+  else
+    echo "::warning::Couldn't create $GOALS_HOST automatically: $(jq -c '.cpanelresult.error // .cpanelresult.data[0].reason // .' <<<"$out" 2>/dev/null | head -c 300). Hero Goals still works at https://$SITE_DOMAIN/goals/"
+  fi
+fi
+
+say "Making sure the check-in cron job runs every 10 minutes"
+CRON_CMD="curl -s -m 120 'https://$SITE_DOMAIN/goals/cron.php?key=$CRON_KEY' >/dev/null 2>&1"
+crons=$(SOFT=1 api2 Cron listcron)
+if jq -e --arg c "$CRON_CMD" '(.cpanelresult.data // []) | map(select(.command? == $c)) | length > 0' <<<"$crons" >/dev/null 2>&1; then
+  say "Cron job already in place"
+else
+  # Drop an older Hero Goals line (e.g. one with an old key) before adding.
+  for lk in $(jq -r '(.cpanelresult.data // [])[] | select((.command? // "") | contains("goals/cron.php")) | .linekey' <<<"$crons" 2>/dev/null); do
+    SOFT=1 api2 Cron remove_line -d "line=$lk" >/dev/null
+  done
+  out=$(SOFT=1 api2 Cron add_line --data-urlencode "command=$CRON_CMD" -d 'minute=*/10' -d 'hour=*' -d 'day=*' -d 'month=*' -d 'weekday=*')
+  if [ "$(jq -r '.cpanelresult.event.result // 0' <<<"$out" 2>/dev/null)" = 1 ]; then
+    say "Added the cron job"
+  else
+    echo "::warning::Couldn't add the check-in cron job. Check-ins will still run whenever the app is opened, but push reminders need it. Add it in cPanel > Cron Jobs (every 10 minutes): curl -s -m 120 'https://$SITE_DOMAIN/goals/cron.php?key=<the key in ~/goals-data/cron_key.txt>'"
+  fi
+fi
+
 say "Turning on HTTPS (if it isn't already)"
 SOFT=1 uapi SSL start_autossl_check >/dev/null || true
 
@@ -158,4 +212,23 @@ for p in admin/lib/config.php admin/data/loans.sqlite admin/data/auth.json; do
     [ -z "$body" ] || fail "https://$SITE_DOMAIN/$p is readable from the web. Check that .htaccess files are allowed." ;;
   *) ;; esac
 done
+c=$(code "https://$SITE_DOMAIN/goals/api.php?a=state")
+echo "goals/api.php -> $c"
+case "$c" in 401) ;; *) fail "Hero Goals didn't answer as expected (HTTP $c)." ;; esac
+for p in goals/lib/config.php goals/data/goals.sqlite goals/data/vapid.json; do
+  c=$(code "https://$SITE_DOMAIN/$p")
+  echo "$p -> $c"
+  case "$c" in 403|404) ;; 200)
+    body=$(curl -s --max-time 30 "https://$SITE_DOMAIN/$p" | head -c 200)
+    [ -z "$body" ] || fail "https://$SITE_DOMAIN/$p is readable from the web." ;;
+  *) ;; esac
+done
+c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "https://$SITE_DOMAIN/goals/cron.php?key=$CRON_KEY" || echo 000)
+echo "goals/cron.php (with key) -> $c"
+gc=$(code "https://$GOALS_HOST/")
+if [ "$gc" = 200 ]; then
+  say "Hero Goals: https://$GOALS_HOST/"
+else
+  echo "::warning::https://$GOALS_HOST/ isn't answering yet (HTTP $gc). New subdomains can take up to an hour for DNS and the HTTPS certificate. Until then use https://$SITE_DOMAIN/goals/"
+fi
 say "Done: https://$SITE_DOMAIN/admin/"

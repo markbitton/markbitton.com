@@ -6,6 +6,7 @@ Today this repo holds:
 
 - `public/admin/`: the **Loan Center**, a private, password-protected loan tracker at https://markbitton.com/admin/
 - `public/loan/`: the read-only **borrower view**, opened with a private link per loan
+- `public/goals/`: **Hero Goals**, a private goal tracker you can install on your phone, at https://goals.markbitton.com/ (also https://markbitton.com/goals/)
 
 The rest of the site (index.html, css, js, contact.php) is still managed by hand on the server. The deploy only adds or replaces the files in `public/`; it never deletes anything on the server.
 
@@ -72,3 +73,20 @@ The template is a starting point, not legal advice. Have an attorney review it.
 ## Tests
 
 `php tests/interest_test.php` checks the interest math (day counts, compounding, default rate, payment allocation, payoff).
+
+## Hero Goals
+
+A personal goal tracker (installable phone app / PWA) with hero meters that level up. PHP + SQLite like the Loan Center, but with its own accounts.
+
+- **Goals**: daily, chosen days of the week, N times a week, monthly or yearly. Categories start as Physical, Mental, Emotional, Spiritual, Sexual and Financial; add your own.
+- **Check-ins**: each category (or a single goal) gets check-in times, either set times or every few hours. A push notification carries a quote from a historical figure on Honor, Persistence, Work Ethic or Growth, then the app asks: done? If not: *Yes, right now* (follow-up in 45 min), *No, but I will today* (encouragement, and a follow-up in 1 h, 3 h or this evening), or *I'm not able to right now* (no more reminders for that goal today). Several goals due at once come as one notification. Quiet hours per person.
+- **Hero meters**: finishing a goal earns XP for its category (streaks add up to +50%). Each hero takes a chosen percentage of each category's XP, so Bond can be part Physical, Mental, Sexual and Financial. Levels start at 100, 300, 600, 1000 XP...; every two levels unlocks a new rank. "Power" is how strong the hero's categories were this week. Heroes can be added from a gallery, customized, or created from scratch.
+- **Family**: the owner invites people from Settings › Family (a one-time link to text them). Everyone has their own login, goals and heroes.
+
+Sign in the first time with username `mark` and the starting password (given privately; only its bcrypt hash is in `public/goals/lib/config.php`). The app makes you change it right away.
+
+The deploy also creates the `goals.markbitton.com` subdomain, the private `~/goals-data` folder (database, push keys, cron key), and a cPanel cron job that runs check-ins every 10 minutes through `goals/cron.php` with a secret key. Check-ins also run whenever the app is opened, as a backup.
+
+On iPhone, notifications only work after **Share › Add to Home Screen** and opening the app from the home screen (iOS 16.4+). Then turn them on in Settings › Notifications.
+
+`php tests/goals_test.php` checks levels, periods, check-in times, streaks and the push encryption.

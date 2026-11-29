@@ -35,6 +35,7 @@ jobs:
         run: |
           for f in $(find public -name '*.php'); do php -l "$f" >/dev/null || exit 1; done
           php tests/interest_test.php
+          php tests/goals_test.php
 
       - name: Check the cPanel secrets are set
         id: gate

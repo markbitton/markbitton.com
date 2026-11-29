@@ -1,0 +1,1094 @@
+(() => {
+'use strict';
+
+// ---------- Tiny helpers ----------
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const app = $('#app');
+const tabs = $('#tabs');
+
+let S = null;          // everything the server sent for this person
+let CATALOG = {};
+let lastPassword = ''; // kept briefly so the first password change doesn't ask twice
+const levelQueue = [];
+let showingLevel = false;
+
+// ---------- Words of encouragement ----------
+const SAY = {
+  yes: [
+    "That's how legends are made.",
+    'Boom. Another brick in the empire.',
+    'Honor kept. Promise delivered.',
+    'Your future self just high-fived you.',
+    "Consistency is a superpower, and you've got it.",
+    'The meter moves because you did.',
+    'Fortune and glory. Mostly glory.',
+    'Mission accomplished, agent.',
+  ],
+  now: [
+    "That's the spirit. Go get it. I'll check back in 45 minutes.",
+    "Action beats intention every time. Go! I'll check in soon.",
+    "Love it. Phone down, get moving. I'll be back in 45.",
+    "Right now is the best time there is. Go make the meter move.",
+  ],
+  later: [
+    "Respect. Owning it is half the battle, and you're still in the fight.",
+    "A promise to yourself is still a promise. I'll hold you to it.",
+    "That's the attitude. The day isn't over and neither are you.",
+    "Proud of you for not letting it slide. We'll make it happen.",
+    "Heroes don't always win the morning. They win the day.",
+  ],
+  cant: [
+    "Fair enough. Honest beats busy. I won't bug you about this again today.",
+    'Life happens. Rest up and come back strong tomorrow.',
+    "No guilt. Heroes recharge too. Tomorrow's a fresh page.",
+  ],
+};
+
+const STARTERS = {
+  Physical: [['Work out 30 minutes', 'daily'], ['10,000 steps', 'daily'], ['Lift weights', 'weekly', 3]],
+  Mental: [['Read 20 pages', 'daily'], ['Learn something new', 'weekly', 2], ['No phone first hour', 'daily']],
+  Emotional: [['Tell someone I appreciate them', 'daily'], ['Quality time with the kids', 'weekly', 3], ['Journal', 'daily']],
+  Spiritual: [['Prayer and scripture', 'daily'], ['Church', 'days', 1, 1], ['Gratitude list', 'daily']],
+  Sexual: [['Date night', 'weekly'], ['Plan a surprise', 'monthly'], ['Phone-free evening together', 'weekly', 2]],
+  Financial: [['Review the budget', 'weekly'], ['No impulse buys', 'daily'], ['Invest / save', 'monthly']],
+};
+
+const CADENCES = [['daily', 'Daily'], ['days', 'Days of week'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['annual', 'Yearly']];
+const POINTS = { daily: 10, days: 15, weekly: 30, monthly: 80, annual: 300 };
+const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+// ---------- Server ----------
+async function api(action, data = {}) {
+  const res = await fetch('api.php', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, ...data }),
+  });
+  let body = {};
+  try { body = await res.json(); } catch (e) { /* not json */ }
+  if (res.status === 401 && !['login', 'invite_accept', 'invite_info'].includes(action)) {
+    S = null; render();
+  }
+  if (!res.ok) throw new Error(body.error || `Something went wrong (${res.status}).`);
+  if (body.state) setState(body.state);
+  return body;
+}
+async function loadState() {
+  const res = await fetch('api.php?a=state', { credentials: 'same-origin' });
+  if (res.status === 401) { S = null; return null; }
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || 'Could not load.');
+  if (body.catalog) CATALOG = body.catalog;
+  setState(body);
+  return S;
+}
+function setState(s) {
+  S = s;
+  if (s.catalog) CATALOG = s.catalog;
+  for (const h of S.heroes) {
+    if (h.level > h.seen_level && !levelQueue.some((q) => q.id === h.id)) levelQueue.push(h);
+  }
+  if (!$('.ci')) runLevelQueue();
+}
+
+// ---------- Lookups ----------
+const cat = (id) => S.categories.find((c) => c.id === id) || { name: '?', emoji: '•', color: '#888' };
+const activeCats = () => S.categories.filter((c) => !c.archived);
+const goalById = (id) => S.goals.find((g) => g.id === id);
+function fmtTime(ts) {
+  try { return new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: S.user.tz }); }
+  catch (e) { return new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+}
+function localHour() { return parseInt((S.now || '').slice(11, 13), 10) || 12; }
+function fmtSched(r) {
+  if (!r || r.mode === 'off') return 'No check-ins';
+  if (r.mode === 'times') return 'Check-ins at ' + r.times.map(fmtHM).join(', ');
+  return `Every ${r.every} h, ${fmtHM(r.from)} to ${fmtHM(r.to)}`;
+}
+function fmtHM(hm) {
+  const [h, m] = hm.split(':').map(Number);
+  const ap = h >= 12 ? 'PM' : 'AM';
+  return `${((h + 11) % 12) + 1}${m ? ':' + String(m).padStart(2, '0') : ''} ${ap}`;
+}
+function heroProgress(h) { return clamp((h.xp - h.floor) / Math.max(1, h.next - h.floor), 0, 1); }
+function heroVars(h) { return `--c1:${esc(h.color)};--c2:${esc(h.color2)}`; }
+
+// ---------- Routing ----------
+function route() {
+  const p = (location.hash || '#/').slice(1).split('/').filter(Boolean);
+  return { name: p[0] || 'today', arg: p[1] || null };
+}
+window.addEventListener('hashchange', () => render());
+
+async function boot() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'open') {
+        const h = new URL(e.data.url).hash || '#/';
+        if (location.hash !== h) location.hash = h; else render();
+      }
+    });
+  }
+  if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+  const r = route();
+  if (r.name === 'join') return renderJoin(r.arg);
+  try { await loadState(); } catch (e) { app.innerHTML = `<div class="auth"><div class="note bad">${esc(e.message)}</div><button class="btn block" style="margin-top:12px" onclick="location.reload()">Try again</button></div>`; return; }
+  render();
+  if (S) syncPush();
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState === 'visible' && S) {
+      if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+      try { await loadState(); if (!$('.ci') && !$('.sheet-bg')) render(); } catch (e) { /* offline */ }
+    }
+  });
+}
+
+function render() {
+  const r = route();
+  closeSheet();
+  if (r.name === 'join') return renderJoin(r.arg);
+  if (!S) { tabs.hidden = true; return renderLogin(); }
+  if (S.user.must_change) { tabs.hidden = true; return renderFirstPassword(); }
+  if (!S.user.onboarded) { tabs.hidden = true; return renderWelcome(); }
+  tabs.hidden = false;
+  const tab = { today: 'today', checkin: 'today', heroes: 'heroes', hero: 'heroes', goals: 'goals', progress: 'progress', settings: 'settings' }[r.name] || 'today';
+  $$('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
+  switch (r.name) {
+    case 'heroes': renderHeroes(); break;
+    case 'hero': renderHero(parseInt(r.arg, 10)); break;
+    case 'goals': renderGoals(r.arg); break;
+    case 'progress': renderProgress(); break;
+    case 'settings': renderSettings(); break;
+    case 'checkin': renderToday(); openCheckin(); break;
+    default: renderToday();
+  }
+  window.scrollTo(0, 0);
+}
+
+// ---------- Hero meter pieces ----------
+function ringSvg(h, uid) {
+  const C = 2 * Math.PI * 52;
+  const arc = C * 0.75;
+  const p = heroProgress(h);
+  const off = arc * (1 - p);
+  const id = `g${uid}${h.id}`;
+  return `<svg viewBox="0 0 120 120" aria-hidden="true">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${esc(h.color)}"/><stop offset=".7" stop-color="${esc(h.color)}"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+    <circle class="track" cx="60" cy="60" r="52" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="${arc} ${C}"/>
+    <circle class="fill" cx="60" cy="60" r="52" fill="none" stroke="url(#${id})" stroke-width="9" stroke-linecap="round" stroke-dasharray="${arc} ${C}" stroke-dashoffset="${arc}" data-off="${off}" ${p < 0.02 ? 'stroke-opacity="0"' : ''}/>
+  </svg>`;
+}
+function animateRings(root = document) {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    $$('.ring .fill', root).forEach((c) => { c.style.strokeDashoffset = c.dataset.off; });
+    $$('.bar > i[data-w]', root).forEach((b) => { b.style.width = b.dataset.w; });
+  }));
+}
+function heroCard(h) {
+  const top = h.top_category ? cat(h.top_category) : null;
+  return `<a class="hero" href="#/hero/${h.id}" style="${heroVars(h)}">
+    <div class="ring">${ringSvg(h, 'c')}<div class="mid"><div class="emoji">${esc(h.emoji)}</div><div class="lvl">LV <b>${h.level}</b></div></div></div>
+    <div class="meter-name">${esc(h.meter || h.name)}</div>
+    <div class="rank">${esc(h.rank.now)}</div>
+    <div class="power"><div class="power-label"><span>Power</span><span>${Math.round(h.charge * 100)}%</span></div><div class="bar thin"><i style="width:0" data-w="${Math.round(h.charge * 100)}%"></i></div></div>
+    <div class="fuel">${top && h.xp > 0 ? `Fueled most by ${esc(top.emoji)} ${esc(top.name)}` : `${h.next - h.xp} XP to level ${h.level + 1}`}</div>
+  </a>`;
+}
+
+// ---------- Today ----------
+function renderToday() {
+  const h = localHour();
+  const hello = h < 5 ? 'Burning the midnight oil' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  const dateStr = new Date(S.today + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  const todays = S.goals.filter((g) => g.today);
+  const left = todays.filter((g) => !g.done && !g.snoozed).length;
+  const doneToday = todays.filter((g) => g.done_today > 0).length;
+  const bestStreak = Math.max(0, ...S.goals.map((g) => g.streak));
+  const q = S.quote;
+
+  let goalsHtml = '';
+  if (!S.goals.length) {
+    goalsHtml = `<div class="empty"><div style="font-size:40px">🎯</div><p>No goals yet. Your heroes are waiting for fuel.</p><a class="btn primary" href="#/goals">Add your first goals</a></div>`;
+  } else {
+    for (const c of activeCats()) {
+      const gs = todays.filter((g) => g.category_id === c.id).sort((a, b) => a.done - b.done);
+      if (!gs.length) continue;
+      goalsHtml += `<div class="cat-head"><i>${esc(c.emoji)}</i>${esc(c.name)}</div>` + gs.map(goalRow).join('');
+    }
+    if (!goalsHtml) goalsHtml = `<div class="empty">Nothing scheduled for today. Enjoy it.</div>`;
+  }
+
+  app.innerHTML = `
+    <div class="top"><div><div class="sub">${esc(dateStr)}</div><h1>${esc(hello)},<br>${esc(S.user.name || 'Hero')}</h1></div>
+      <a class="chip" href="#/progress" style="text-decoration:none">⚡ ${S.total_xp.toLocaleString()} XP</a></div>
+    <button class="checkin-cta" data-act="checkin">
+      <span class="ico">🔔</span>
+      <span class="grow"><span class="big">Check in now</span><br><span class="small" style="font-weight:600">${S.pending ? `${S.pending} check-in${S.pending > 1 ? 's' : ''} waiting` : left ? `${left} goal${left > 1 ? 's' : ''} left today` : 'All caught up. Show off anyway.'}</span></span>
+      ${S.pending ? `<span class="pill-badge">${S.pending}</span>` : '<span style="font-size:22px">›</span>'}
+    </button>
+    <div class="stat-strip">
+      <div class="stat"><b>${doneToday}/${todays.length}</b><span>Today</span></div>
+      <div class="stat"><b>${bestStreak}🔥</b><span>Best streak</span></div>
+      <div class="stat"><b>${Math.max(...S.heroes.map((x) => x.level), 1)}</b><span>Top level</span></div>
+    </div>
+    <div class="section"><h2>Hero meters</h2><a class="small muted" href="#/heroes">All heroes ›</a></div>
+    <div class="hero-grid">${S.heroes.map(heroCard).join('') || '<div class="empty">No heroes yet.</div>'}</div>
+    <div class="section"><h2>Today's missions</h2><a class="small muted" href="#/goals">Edit ›</a></div>
+    ${goalsHtml}
+    <div class="section"><h2>Word of the day</h2></div>
+    <div class="card quote-card"><span class="chip theme">${esc(q.theme)}</span><div class="q" style="padding-right:70px">“${esc(q.text)}”</div><div class="who">— ${esc(q.who)}, <i>${esc(q.source)}</i></div></div>
+  `;
+  animateRings();
+}
+
+function goalRow(g) {
+  const c = cat(g.category_id);
+  const multi = g.target > 1;
+  const meta = [esc(g.label)];
+  if (multi) meta.push(`${g.count}/${g.target} done`);
+  if (g.streak > 1) meta.push(`<span class="streak">🔥 ${g.streak}</span>`);
+  if (g.snoozed && !g.done) meta.push('resting today');
+  return `<div class="goal ${g.done ? 'done' : ''}" style="--cc:${esc(c.color)}">
+    <div class="grow"><div class="t">${esc(g.title)}</div><div class="meta">${meta.join('<span>·</span>')}</div></div>
+    <button class="check" data-act="tick" data-id="${g.id}" aria-label="${g.done ? 'Done' : 'Mark done'}">${g.done ? '✓' : multi && g.count ? `<span class="n">${g.count}/${g.target}</span>` : ''}</button>
+  </div>`;
+}
+
+async function tick(id) {
+  const g = goalById(id);
+  if (!g) return;
+  if (g.done) {
+    return sheet(`<h2>Undo?</h2><p class="muted">Take back the last check on <b>${esc(g.title)}</b>? Its XP comes off your meters.</p>
+      <div class="actions"><button class="btn" data-close>Keep it</button><button class="btn danger" data-act="undo" data-id="${id}">Undo</button></div>`);
+  }
+  try {
+    const r = await api('complete', { goal_id: id });
+    xpToast(r.result);
+    if (navigator.vibrate) navigator.vibrate(30);
+    rerender();
+  } catch (e) { toast(e.message); }
+}
+
+function xpToast(r) {
+  if (!r || !r.xp) return;
+  toast(`+${r.xp} XP${r.bonus ? ` · 🔥 +${r.bonus}% streak` : ''}`, 'xp');
+  burst(window.innerWidth / 2, 80, ['#ffd66b', '#ff9f1c', '#fff'], 40);
+}
+
+function rerender() {
+  if ($('.ci')) return;
+  const y = window.scrollY;
+  render();
+  window.scrollTo(0, y);
+}
+
+// ---------- Check-in flow ----------
+let CI = null;
+async function openCheckin() {
+  if ($('.ci')) return;
+  const el = document.createElement('div');
+  el.className = 'ci';
+  document.body.appendChild(el);
+  document.body.style.overflow = 'hidden';
+  el.innerHTML = `<div class="boot"><div class="boot-ring"></div></div>`;
+  try {
+    const { queue } = await api('checkin_queue');
+    CI = { el, queue, i: 0, results: [] };
+    ciStep('quote');
+  } catch (e) {
+    el.innerHTML = `<div class="ci-body"><div class="note bad">${esc(e.message)}</div><button class="btn" style="margin-top:14px" data-act="ci-close">Close</button></div>`;
+  }
+}
+function closeCheckin() {
+  const el = $('.ci');
+  if (el) el.remove();
+  document.body.style.overflow = '';
+  CI = null;
+  if (route().name === 'checkin') history.replaceState(null, '', '#/');
+  render();
+  runLevelQueue();
+}
+function ciFrame(inner) {
+  const n = CI.queue.length;
+  const dots = n > 1 ? `<div class="ci-dots">${CI.queue.map((_, k) => `<i class="${k <= CI.i ? 'on' : ''}"></i>`).join('')}</div>` : '<span></span>';
+  CI.el.innerHTML = `<div class="ci-top">${dots}<button class="icon-btn" data-act="ci-close" aria-label="Close">✕</button></div><div class="ci-body">${inner}</div>`;
+}
+function ciStep(step, extra = {}) {
+  if (!CI) return;
+  if (!CI.queue.length) {
+    const q = S.quote;
+    return ciFrame(`<div class="center fade-in"><div class="big-emoji">🏆</div><div class="say">All clear. Nothing left to check in on today.</div>
+      <p class="muted" style="margin-top:18px;font-family:var(--quote);font-style:italic;font-size:18px">“${esc(q.text)}”<br><span style="font-family:Inter;font-style:normal;font-size:13px">— ${esc(q.who)}</span></p>
+      <button class="btn primary block" style="margin-top:26px" data-act="ci-close">Back to my heroes</button></div>`);
+  }
+  if (CI.i >= CI.queue.length) return ciSummary();
+  const item = CI.queue[CI.i];
+  const g = goalById(item.goal_id);
+  if (!g) { CI.i++; return ciStep('quote'); }
+  const c = cat(g.category_id);
+  const q = item.quote;
+  const question = g.target > 1
+    ? `${g.count} of ${g.target} done ${g.cadence === 'weekly' ? 'this week' : g.cadence === 'monthly' ? 'this month' : 'this year'}. Did you do another one?`
+    : g.cadence === 'daily' || g.cadence === 'days' ? 'Have you done it today?'
+    : g.cadence === 'weekly' ? 'Have you done it this week?' : g.cadence === 'monthly' ? 'Have you done it this month?' : 'Have you done it this year?';
+  const goalHead = `<div class="ask-goal"><span>${esc(c.emoji)}</span>${esc(c.name)}${item.kind === 'followup' ? ' · checking back in' : ''}</div><h2>${esc(g.title)}</h2>${g.why ? `<p class="muted" style="margin:6px 0 0">${esc(g.why)}</p>` : ''}`;
+
+  if (step === 'quote') {
+    ciFrame(`<div class="fade-in"><div class="theme-tag">${esc(q.theme.toUpperCase())}</div>
+      <blockquote>${esc(q.text)}</blockquote>
+      <div class="who">— <b>${esc(q.who)}</b>, <i>${esc(q.source)}</i></div></div>
+      <div class="ask fade-in" style="animation-delay:.5s">${goalHead}
+        <p style="margin:8px 0 0;font-weight:600">${item.kind === 'followup' ? 'You said you\'d get to it. Did you?' : esc(question)}</p>
+        <div class="choices"><button class="btn good" data-act="ci-yes">✅ Yes, I did it</button><button class="btn" data-act="ci-no">Not yet</button></div></div>`);
+  } else if (step === 'now') {
+    ciFrame(`<div class="fade-in">${goalHead}<div class="say" style="margin-top:26px">Will you do something about it right now?</div>
+      <div class="choices">
+        <button class="btn primary" data-act="ci-answer" data-a="now">💪 Yes, right now</button>
+        <button class="btn" data-act="ci-later">🕒 No, but I will today</button>
+        <button class="btn ghost" data-act="ci-answer" data-a="cant">🙏 I'm not able to right now</button>
+      </div></div>`);
+  } else if (step === 'later') {
+    ciFrame(`<div class="fade-in center"><div class="big-emoji">👊</div><div class="say">${esc(pick(SAY.later))}</div>
+      <p class="muted" style="margin-top:22px">When should I check back in?</p>
+      <div class="choices">
+        <button class="btn" data-act="ci-answer" data-a="later" data-h="1">In 1 hour</button>
+        <button class="btn" data-act="ci-answer" data-a="later" data-h="3">In 3 hours</button>
+        <button class="btn" data-act="ci-answer" data-a="later" data-h="0">This evening</button>
+      </div></div>`);
+  } else if (step === 'after') {
+    const r = extra.r;
+    let inner = '';
+    if (r.answer === 'yes') {
+      const fed = S.heroes.filter((h) => h.mix.some((m) => m.category_id === g.category_id));
+      inner = `<div class="center fade-in"><div class="xp-burst">+${r.xp} XP</div>
+        ${r.bonus ? `<div class="chip" style="margin-top:10px">🔥 ${r.bonus}% streak bonus</div>` : ''}
+        <div class="say" style="margin-top:18px">${esc(pick(SAY.yes))}</div>
+        <div class="mini-meters">${fed.map((h) => `<div class="mini-meter" style="${heroVars(h)}"><div class="row between"><span>${esc(h.emoji)} ${esc(h.meter || h.name)}</span><span class="muted">LV ${h.level}</span></div><div class="bar"><i style="width:0" data-w="${Math.round(heroProgress(h) * 100)}%"></i></div></div>`).join('')}</div></div>`;
+    } else if (r.answer === 'now') {
+      inner = `<div class="center fade-in"><div class="big-emoji">🚀</div><div class="say">${esc(pick(SAY.now))}</div>
+        <button class="btn good block" style="margin-top:24px" data-act="ci-done-now">✅ Done! I did it</button></div>`;
+    } else if (r.answer === 'later') {
+      inner = `<div class="center fade-in"><div class="big-emoji">📅</div><div class="say">Deal. I'll check back around ${esc(fmtTime(r.followup_at))}.</div>
+        <p class="muted">Keep that promise. Your heroes are counting on you.</p></div>`;
+    } else {
+      inner = `<div class="center fade-in"><div class="big-emoji">🌙</div><div class="say">${esc(pick(SAY.cant))}</div></div>`;
+    }
+    const last = CI.i >= CI.queue.length - 1;
+    ciFrame(inner + `<button class="btn ${r.answer === 'now' ? '' : 'primary'} block" style="margin-top:14px" data-act="ci-next">${last ? 'Finish' : 'Next check-in ›'}</button>`);
+    animateRings(CI.el);
+    if (r.answer === 'yes') { burst(window.innerWidth / 2, window.innerHeight / 3, [c.color, '#ffd66b', '#fff'], 90); if (navigator.vibrate) navigator.vibrate([20, 40, 20]); }
+  }
+}
+async function ciAnswer(answer, hours) {
+  const item = CI.queue[CI.i];
+  $$('button', CI.el).forEach((b) => { b.disabled = true; });
+  try {
+    const r = await api('answer', { goal_id: item.goal_id, checkin_id: item.checkin_id, quote_id: item.quote.id, answer, hours });
+    CI.results.push({ goal_id: item.goal_id, answer });
+    ciStep('after', { r: r.result });
+  } catch (e) {
+    toast(e.message);
+    $$('button', CI.el).forEach((b) => { b.disabled = false; });
+  }
+}
+function ciSummary() {
+  const n = (a) => CI.results.filter((r) => r.answer === a).length;
+  const yes = n('yes');
+  const parts = [];
+  if (yes) parts.push(`${yes} done`);
+  if (n('now')) parts.push(`${n('now')} happening now`);
+  if (n('later')) parts.push(`${n('later')} later today`);
+  if (n('cant')) parts.push(`${n('cant')} resting`);
+  ciFrame(`<div class="center fade-in"><div class="big-emoji">${yes ? '🏆' : '🛡️'}</div>
+    <div class="xp-burst" style="font-size:44px">Check-in complete</div>
+    <p class="say" style="font-size:18px;margin-top:12px">${esc(parts.join(' · ') || 'Thanks for checking in.')}</p>
+    <div class="hero-grid" style="margin-top:22px">${S.heroes.slice(0, 6).map(heroCard).join('')}</div>
+    <button class="btn primary block" style="margin-top:20px" data-act="ci-close">Back to Today</button></div>`);
+  animateRings(CI.el);
+}
+
+// ---------- Level ups ----------
+function runLevelQueue() {
+  if (showingLevel || !levelQueue.length || $('.ci')) return;
+  const h0 = levelQueue.shift();
+  const h = S.heroes.find((x) => x.id === h0.id) || h0;
+  if (h.level <= h.seen_level) return runLevelQueue();
+  showingLevel = true;
+  const rankBefore = rankFor(h.ranks, h.seen_level);
+  const newRank = h.rank.now !== rankBefore;
+  const el = document.createElement('div');
+  el.className = 'levelup';
+  el.style.cssText = heroVars(h);
+  el.innerHTML = `<div class="rays"></div><div class="inner"><div class="e">${esc(h.emoji)}</div><div class="lu">Level ${h.level}!</div>
+    <div class="who">${esc(h.meter || h.name)} leveled up</div>
+    ${newRank ? `<div class="newrank">New rank unlocked: ${esc(h.rank.now)}</div>` : `<div class="newrank">${esc(h.rank.now)}</div>`}
+    <div class="tap">Tap to continue</div></div>`;
+  document.body.appendChild(el);
+  if (navigator.vibrate) navigator.vibrate([40, 60, 40, 60, 120]);
+  const colors = [h.color, h.color2, '#ffffff', '#ffd66b'];
+  burst(window.innerWidth / 2, window.innerHeight * 0.4, colors, 160);
+  setTimeout(() => burst(window.innerWidth * 0.2, window.innerHeight * 0.3, colors, 70), 350);
+  setTimeout(() => burst(window.innerWidth * 0.8, window.innerHeight * 0.3, colors, 70), 600);
+  el.addEventListener('click', () => {
+    el.remove();
+    showingLevel = false;
+    h.seen_level = h.level;
+    api('hero_seen', { id: h.id, level: h.level }).catch(() => {});
+    runLevelQueue();
+  });
+}
+function rankFor(ranks, level) {
+  const i = Math.floor((Math.max(1, level) - 1) / 2);
+  if (!ranks.length) return `Level ${level}`;
+  if (i < ranks.length) return ranks[i];
+  return ranks[ranks.length - 1] + ' ' + '★'.repeat(Math.min(i - ranks.length + 1, 5));
+}
+
+// ---------- Confetti ----------
+const cv = $('#confetti');
+const ctx = cv.getContext('2d');
+let parts = [];
+let raf = 0;
+function burst(x, y, colors, n = 80) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = 3 + Math.random() * 9;
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 5, r: 3 + Math.random() * 5, c: pick(colors), rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, life: 90 + Math.random() * 60 });
+  }
+  if (!raf) raf = requestAnimationFrame(tickParts);
+}
+function tickParts() {
+  ctx.clearRect(0, 0, innerWidth, innerHeight);
+  parts = parts.filter((p) => p.life-- > 0 && p.y < innerHeight + 40);
+  for (const p of parts) {
+    p.vy += 0.25; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+    ctx.globalAlpha = Math.min(1, p.life / 40);
+    ctx.fillStyle = p.c; ctx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r);
+    ctx.restore();
+  }
+  raf = parts.length ? requestAnimationFrame(tickParts) : 0;
+  if (!raf) ctx.clearRect(0, 0, innerWidth, innerHeight);
+}
+
+// ---------- Heroes ----------
+function renderHeroes() {
+  app.innerHTML = `
+    <div class="top"><div><h1>Your heroes</h1><div class="sub">Every goal you finish powers the heroes it feeds.</div></div></div>
+    <div class="hero-grid">${S.heroes.map(heroCard).join('')}
+      <button class="hero" data-act="hero-add" style="--c1:#ffffff;--c2:#1a1d29;border-style:dashed"><div class="ring"><div class="mid"><div class="emoji">➕</div><div class="lvl">Add hero</div></div></div><div class="meter-name">New meter</div><div class="rank">Pick a hero or make one</div></button>
+    </div>
+    <p class="small muted" style="margin-top:18px">Levels come from XP: every finished goal earns XP for its category, and each hero takes the share of each category you choose. Power is how strong you've been this week.</p>`;
+  animateRings();
+}
+
+function renderHero(id) {
+  const h = S.heroes.find((x) => x.id === id);
+  if (!h) { location.hash = '#/heroes'; return; }
+  const mixRows = activeCats().map((c) => {
+    const m = h.mix.find((x) => x.category_id === c.id);
+    return `<div class="mix-row"><span style="font-size:22px;text-align:center">${esc(c.emoji)}</span>
+      <div><div class="small" style="font-weight:700">${esc(c.name)}</div><input type="range" min="0" max="100" step="5" value="${m ? m.pct : 0}" data-mix="${c.id}"></div>
+      <span class="pct" data-pct="${c.id}">${m ? m.pct : 0}%</span></div>`;
+  }).join('');
+  const totalPct = h.mix.reduce((s, m) => s + m.pct, 0) || 1;
+  const makeup = h.mix.slice().sort((a, b) => b.pct - a.pct).map((m) => {
+    const c = cat(m.category_id);
+    return `<div style="width:${(m.pct / totalPct) * 100}%;background:${esc(c.color)};height:100%" title="${esc(c.name)}"></div>`;
+  }).join('');
+  const contrib = h.mix.slice().sort((a, b) => b.xp - a.xp).map((m) => {
+    const c = cat(m.category_id);
+    return `<div class="list-item"><span style="font-size:20px">${esc(c.emoji)}</span><div class="grow"><b>${esc(c.name)}</b> <span class="muted small">· ${m.pct}% of its XP</span></div><b>${m.xp.toLocaleString()} XP</b></div>`;
+  }).join('');
+  const ladder = h.ranks.map((r, i) => {
+    const lv = i * 2 + 1;
+    const got = h.level >= lv;
+    const now = got && (i === h.ranks.length - 1 || h.level < lv + 2);
+    return `<li class="${got ? 'got' : 'locked'} ${now ? 'now' : ''}"><span class="lv">LV ${lv}</span><span class="name grow">${esc(r)}</span><span>${got ? (now ? '⭐' : '✓') : '🔒'}</span></li>`;
+  }).join('');
+  app.innerHTML = `
+    <div class="row between" style="margin-bottom:12px"><a class="icon-btn" href="#/heroes" style="text-decoration:none">‹</a><button class="btn sm" data-act="hero-edit" data-id="${h.id}">✏️ Customize</button></div>
+    <div class="hero hero-big" style="${heroVars(h)}">
+      <div class="ring">${ringSvg(h, 'b')}<div class="mid"><div class="emoji">${esc(h.emoji)}</div><div class="lvl">LEVEL <b>${h.level}</b></div></div></div>
+      <div class="meter-name">${esc(h.meter || h.name)}</div>
+      <div class="rank" style="font-size:15px">${esc(h.rank.now)}</div>
+      ${h.tagline ? `<div class="tagline">“${esc(h.tagline)}”</div>` : ''}
+      <div style="margin-top:16px;text-align:left">
+        <div class="power-label"><span>XP to level ${h.level + 1}</span><span>${h.xp.toLocaleString()} / ${h.next.toLocaleString()}</span></div>
+        <div class="bar"><i style="width:0" data-w="${Math.round(heroProgress(h) * 100)}%"></i></div>
+        <div class="power-label" style="margin-top:12px"><span>Power this week</span><span>${Math.round(h.charge * 100)}%</span></div>
+        <div class="bar"><i style="width:0" data-w="${Math.round(h.charge * 100)}%"></i></div>
+        ${h.rank.next ? `<p class="small muted" style="margin:12px 0 0">Next rank: <b style="color:var(--text)">${esc(h.rank.next)}</b> at level ${h.rank.next_level}</p>` : ''}
+      </div>
+    </div>
+    <div class="section"><h2>What powers it</h2></div>
+    <div class="card"><div style="display:flex;height:10px;border-radius:10px;overflow:hidden;margin-bottom:6px">${makeup}</div>${contrib || '<p class="muted">No categories yet.</p>'}</div>
+    <div class="section"><h2>Tune the mix</h2></div>
+    <div class="card"><p class="small muted" style="margin-top:0">How much of each category's XP flows into this hero. Use 0% to leave a category out. Changing the mix recalculates the level from all your history.</p>
+      ${mixRows}<button class="btn primary block" style="margin-top:10px" data-act="mix-save" data-id="${h.id}">Save mix</button></div>
+    <div class="section"><h2>Rank ladder</h2></div>
+    <div class="card" style="${heroVars(h)}"><ul class="ladder">${ladder}</ul></div>
+    <button class="btn danger block" style="margin-top:22px" data-act="hero-remove" data-id="${h.id}">Retire this hero</button>`;
+  animateRings();
+}
+
+function gallerySheet(selectMode = false, selected = []) {
+  const have = new Set(S ? S.heroes.map((h) => h.preset).filter(Boolean) : []);
+  const items = Object.entries(CATALOG).map(([k, h]) => `<button class="gal ${have.has(k) && !selectMode ? 'have' : ''} ${selected.includes(k) ? 'on' : ''}" style="--c1:${esc(h.color)};--c2:${esc(h.color2)}" data-act="${selectMode ? 'gal-toggle' : 'gal-add'}" data-k="${k}" ${have.has(k) && !selectMode ? 'disabled' : ''}>
+      <div class="e">${esc(h.emoji)}</div><div class="n">${esc(h.name)}</div><div class="m">${esc(h.meter)}</div></button>`).join('');
+  return `<div class="gallery">${items}</div>`;
+}
+
+function heroEditSheet(h) {
+  const isNew = !h;
+  h = h || { name: '', meter: '', emoji: '⭐', color: '#38bdf8', color2: '#0b1640', tagline: '', ranks: ['Rookie', 'Contender', 'Challenger', 'Pro', 'All-Star', 'Champion', 'Hall of Famer', 'Legend'], mix: [] };
+  const mix = activeCats().map((c) => {
+    const m = h.mix.find((x) => x.category_id === c.id);
+    return `<div class="mix-row"><span style="font-size:22px;text-align:center">${esc(c.emoji)}</span><div><div class="small" style="font-weight:700">${esc(c.name)}</div><input type="range" min="0" max="100" step="5" value="${m ? m.pct : 0}" data-mix="${c.id}"></div><span class="pct" data-pct="${c.id}">${m ? m.pct : 0}%</span></div>`;
+  }).join('');
+  sheet(`<h2>${isNew ? 'Create a hero' : 'Customize hero'}</h2>
+    <form data-form="hero" data-id="${h.id || ''}">
+      <div class="row"><label class="field" style="width:84px"><span>Icon</span><input type="text" name="emoji" value="${esc(h.emoji)}" maxlength="8" style="text-align:center;font-size:24px"></label>
+      <label class="field grow"><span>Hero name</span><input type="text" name="name" value="${esc(h.name)}" required maxlength="40" placeholder="e.g. Rocky Balboa"></label></div>
+      <label class="field"><span>Meter name</span><input type="text" name="meter" value="${esc(h.meter)}" maxlength="40" placeholder="e.g. Eye of the Tiger Meter"></label>
+      <label class="field"><span>Tagline</span><input type="text" name="tagline" value="${esc(h.tagline)}" maxlength="80" placeholder="e.g. Going the distance."></label>
+      <div class="row"><label class="field"><span>Glow color</span><input type="color" name="color" value="${esc(h.color)}"></label><label class="field"><span>Dark color</span><input type="color" name="color2" value="${esc(h.color2)}"></label></div>
+      <label class="field"><span>Ranks (one per line, a new one every 2 levels)</span><textarea name="ranks" rows="6">${esc(h.ranks.join('\n'))}</textarea></label>
+      ${isNew ? `<div class="small muted" style="font-weight:700;margin-bottom:4px">WHAT POWERS IT</div>${mix}` : ''}
+      <p class="err"></p>
+      <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">${isNew ? 'Create hero' : 'Save'}</button></div>
+    </form>`);
+}
+
+// ---------- Goals & categories ----------
+function renderGoals(tab) {
+  const showCats = tab === 'categories';
+  let body = '';
+  if (!showCats) {
+    for (const c of activeCats()) {
+      const gs = S.goals.filter((g) => g.category_id === c.id);
+      const starters = (STARTERS[c.name] || []).filter(([t]) => !S.goals.some((g) => g.title === t));
+      body += `<div class="cat-head"><i>${esc(c.emoji)}</i>${esc(c.name)} <span class="grow"></span><button class="btn sm ghost" data-act="goal-new" data-cat="${c.id}">+ Add</button></div>`;
+      body += gs.map((g) => `<div class="goal" style="--cc:${esc(c.color)}"><div class="grow"><div class="t">${esc(g.title)}</div>
+        <div class="meta"><span>${esc(g.label)}</span><span>·</span><span>${g.points} XP</span><span>·</span><span>${esc(g.reminder ? fmtSched(g.reminder) : 'Category check-ins')}</span></div></div>
+        <button class="icon-btn" data-act="goal-edit" data-id="${g.id}" aria-label="Edit">✏️</button></div>`).join('');
+      if (!gs.length && starters.length) {
+        body += `<div class="row wrap" style="margin-bottom:8px">${starters.map(([t, cad, target, days]) => `<button class="chip" style="cursor:pointer" data-act="starter" data-cat="${c.id}" data-t="${esc(t)}" data-cad="${cad}" data-target="${target || 1}" data-days="${days || 127}">+ ${esc(t)}</button>`).join('')}</div>`;
+      }
+    }
+  } else {
+    body = activeCats().map((c) => `<div class="goal" style="--cc:${esc(c.color)}"><span style="font-size:26px">${esc(c.emoji)}</span><div class="grow"><div class="t">${esc(c.name)}</div>
+      <div class="meta">${esc(fmtSched(c.reminder))} · ${S.goals.filter((g) => g.category_id === c.id).length} goals</div></div>
+      <button class="icon-btn" data-act="cat-edit" data-id="${c.id}" aria-label="Edit">✏️</button></div>`).join('');
+    body += `<button class="btn block" style="margin-top:8px" data-act="cat-new">+ New category</button>`;
+    const arch = S.categories.filter((c) => c.archived);
+    if (arch.length) body += `<div class="cat-head">Archived</div>` + arch.map((c) => `<div class="goal"><span>${esc(c.emoji)}</span><div class="grow t">${esc(c.name)}</div><button class="btn sm" data-act="cat-restore" data-id="${c.id}">Restore</button></div>`).join('');
+  }
+  app.innerHTML = `<div class="top"><div><h1>Goals</h1><div class="sub">Set them, and pick when to get a check-in.</div></div>${showCats ? '' : '<button class="btn primary sm" data-act="goal-new">+ Goal</button>'}</div>
+    <div class="seg" style="margin-bottom:8px"><button class="${showCats ? '' : 'on'}" data-act="nav" data-to="#/goals">Goals</button><button class="${showCats ? 'on' : ''}" data-act="nav" data-to="#/goals/categories">Categories &amp; check-ins</button></div>
+    ${body}`;
+}
+
+function schedEditor(r, allowInherit) {
+  const mode = r === null ? 'inherit' : (r.mode || 'off');
+  const times = r && r.mode === 'times' ? r.times : ['19:00'];
+  const every = r && r.mode === 'every' ? r : { every: 3, from: '09:00', to: '20:00' };
+  const opts = (allowInherit ? [['inherit', 'Category\'s']] : []).concat([['times', 'At set times'], ['every', 'Every few hours'], ['off', 'Off']]);
+  return `<div class="sched" data-mode="${mode}">
+    <div class="seg">${opts.map(([k, l]) => `<button type="button" class="${mode === k ? 'on' : ''}" data-act="sched-mode" data-m="${k}">${l}</button>`).join('')}</div>
+    <div class="sched-times" ${mode === 'times' ? '' : 'hidden'} style="margin-top:10px">
+      <div class="times">${times.map((t) => timeInput(t)).join('')}</div>
+      <button type="button" class="btn sm" data-act="time-add" style="margin-top:6px">+ Add a time</button></div>
+    <div class="sched-every" ${mode === 'every' ? '' : 'hidden'} style="margin-top:10px">
+      <div class="row"><label class="field grow"><span>Every (hours)</span><input type="number" name="every" min="0.5" max="12" step="0.5" value="${every.every}"></label>
+      <label class="field grow"><span>From</span><input type="time" name="from" value="${esc(every.from)}"></label>
+      <label class="field grow"><span>Until</span><input type="time" name="to" value="${esc(every.to)}"></label></div></div>
+    ${mode === 'inherit' ? '' : ''}</div>`;
+}
+function timeInput(t) { return `<div class="row" style="margin-bottom:6px"><input type="time" value="${esc(t)}" data-time><button type="button" class="icon-btn" data-act="time-del" aria-label="Remove">✕</button></div>`; }
+function readSched(form) {
+  const s = $('.sched', form);
+  const mode = s.dataset.mode;
+  if (mode === 'inherit') return null;
+  if (mode === 'times') return { mode, times: $$('[data-time]', s).map((i) => i.value).filter(Boolean) };
+  if (mode === 'every') return { mode, every: parseFloat($('[name=every]', s).value) || 3, from: $('[name=from]', s).value || '09:00', to: $('[name=to]', s).value || '20:00' };
+  return { mode: 'off' };
+}
+
+function goalSheet(g, catId) {
+  const isNew = !g;
+  g = g || { title: '', why: '', category_id: catId || (activeCats()[0] || {}).id, cadence: 'daily', days: 127, target: 1, points: 10, reminder: null };
+  sheet(`<h2>${isNew ? 'New goal' : 'Edit goal'}</h2>
+    <form data-form="goal" data-id="${g.id || ''}">
+      <label class="field"><span>Goal</span><input type="text" name="title" value="${esc(g.title)}" required maxlength="120" placeholder="e.g. Work out 30 minutes"></label>
+      <label class="field"><span>Category</span><select name="category_id">${activeCats().map((c) => `<option value="${c.id}" ${c.id === g.category_id ? 'selected' : ''}>${esc(c.emoji)} ${esc(c.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>How often</span></label>
+      <div class="seg" data-cadence="${g.cadence}" style="margin-top:-8px">${CADENCES.map(([k, l]) => `<button type="button" class="${g.cadence === k ? 'on' : ''}" data-act="cadence" data-c="${k}">${l}</button>`).join('')}</div>
+      <div class="days-row" ${g.cadence === 'days' ? '' : 'hidden'} style="margin-top:12px"><div class="daypick">${DAYS.map((d, i) => `<button type="button" class="${g.days & (1 << i) ? 'on' : ''}" data-act="day" data-i="${i}">${d}</button>`).join('')}</div></div>
+      <div class="target-row" ${['weekly', 'monthly', 'annual'].includes(g.cadence) ? '' : 'hidden'} style="margin-top:12px"><label class="field"><span>Times per period</span><input type="number" name="target" min="1" max="365" value="${g.target}"></label></div>
+      <div class="row" style="margin-top:12px"><label class="field grow"><span>XP each time</span><input type="number" name="points" min="1" max="5000" value="${g.points}"></label></div>
+      <label class="field"><span>Why it matters (shown at check-in)</span><input type="text" name="why" value="${esc(g.why)}" maxlength="300" placeholder="Optional"></label>
+      <label class="field"><span>Check-in notifications</span></label>
+      <div style="margin-top:-8px">${schedEditor(g.reminder, true)}</div>
+      <p class="small muted inherit-note">"Category's" uses the check-in times set on the category.</p>
+      <p class="err"></p>
+      <div class="actions">${isNew ? '<button type="button" class="btn" data-close>Cancel</button>' : `<button type="button" class="btn danger" data-act="goal-delete" data-id="${g.id}">Remove</button>`}<button class="btn primary">${isNew ? 'Add goal' : 'Save'}</button></div>
+    </form>`);
+}
+
+const EMOJIS = ['💪', '🧠', '💛', '🙏', '🔥', '💰', '🏃', '📚', '🥗', '😴', '👨‍👩‍👧‍👦', '🎨', '🎸', '🏡', '🧘', '❤️', '🌱', '⭐'];
+function catSheet(c) {
+  const isNew = !c;
+  c = c || { name: '', emoji: '⭐', color: '#38bdf8', reminder: { mode: 'times', times: ['19:00'] } };
+  const feeds = isNew ? '' : S.heroes.filter((h) => h.mix.some((m) => m.category_id === c.id)).map((h) => `${esc(h.emoji)} ${h.mix.find((m) => m.category_id === c.id).pct}%`).join(' · ');
+  sheet(`<h2>${isNew ? 'New category' : 'Edit category'}</h2>
+    <form data-form="cat" data-id="${c.id || ''}">
+      <div class="row"><label class="field" style="width:84px"><span>Icon</span><input type="text" name="emoji" value="${esc(c.emoji)}" maxlength="8" style="text-align:center;font-size:24px"></label>
+      <label class="field grow"><span>Name</span><input type="text" name="name" value="${esc(c.name)}" required maxlength="40" placeholder="e.g. Family"></label>
+      <label class="field"><span>Color</span><input type="color" name="color" value="${esc(c.color)}"></label></div>
+      <div class="row wrap" style="gap:6px;margin:-4px 0 14px">${EMOJIS.map((e) => `<button type="button" class="icon-btn" data-act="emoji" data-e="${e}">${e}</button>`).join('')}</div>
+      <label class="field"><span>Check-in notifications for its goals</span></label>
+      <div style="margin-top:-8px">${schedEditor(c.reminder || { mode: 'off' }, false)}</div>
+      <p class="small muted">Goals in this category use this unless you give a goal its own times. Several goals due at once come as one notification.</p>
+      ${feeds ? `<p class="small muted">Feeds: ${feeds}. Change that on each hero's page.</p>` : isNew ? '<p class="small muted">After you add it, give it a share in your heroes (Heroes › a hero › Tune the mix).</p>' : ''}
+      <p class="err"></p>
+      <div class="actions">${isNew ? '<button type="button" class="btn" data-close>Cancel</button>' : `<button type="button" class="btn danger" data-act="cat-archive" data-id="${c.id}">Archive</button>`}<button class="btn primary">${isNew ? 'Add category' : 'Save'}</button></div>
+    </form>`);
+}
+
+// ---------- Progress ----------
+function renderProgress() {
+  const weeks = 15;
+  const end = new Date(S.today + 'T12:00:00');
+  const start = new Date(end);
+  start.setDate(start.getDate() - (weeks - 1) * 7 - end.getDay());
+  let cells = '';
+  let max = 1;
+  for (const d of Object.values(S.history)) max = Math.max(max, Object.values(d).reduce((s, x) => s + x.n, 0));
+  let weekXp = 0;
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    const key = d.toISOString().slice(0, 10);
+    const day = S.history[key] || {};
+    const n = Object.values(day).reduce((s, x) => s + x.n, 0);
+    const a = n ? 0.25 + 0.75 * (n / max) : 0;
+    cells += `<i title="${key}: ${n}" style="${n ? `background:rgba(255,201,77,${a.toFixed(2)})` : ''}"></i>`;
+  }
+  for (const c of S.categories) weekXp += c.week_xp;
+  const catRows = activeCats().map((c) => {
+    const p = clamp((c.xp - c.floor) / Math.max(1, c.next - c.floor), 0, 1);
+    const feeds = S.heroes.filter((h) => h.mix.some((m) => m.category_id === c.id)).map((h) => esc(h.emoji)).join(' ');
+    return `<div class="cat-meter" style="--c1:${esc(c.color)};--c2:${esc(c.color)}"><span class="e">${esc(c.emoji)}</span>
+      <div><div class="row between"><b>${esc(c.name)}</b><span class="small muted">${c.xp.toLocaleString()} XP · +${c.week_xp} this week</span></div>
+      <div class="bar" style="margin-top:6px"><i style="width:0" data-w="${Math.round(p * 100)}%"></i></div>
+      <div class="small muted" style="margin-top:4px">Feeds ${feeds || 'no heroes yet'} · power ${Math.round(c.charge * 100)}%</div></div>
+      <span class="lv">LV ${c.level}</span></div>`;
+  }).join('');
+  const streaks = S.goals.filter((g) => g.streak > 0).sort((a, b) => b.streak - a.streak).slice(0, 5);
+  app.innerHTML = `<div class="top"><div><h1>Progress</h1><div class="sub">The long game, one check at a time.</div></div></div>
+    <div class="stat-strip" style="margin-top:0">
+      <div class="stat"><b>${S.total_xp.toLocaleString()}</b><span>Total XP</span></div>
+      <div class="stat"><b>${weekXp.toLocaleString()}</b><span>XP · 7 days</span></div>
+      <div class="stat"><b>${Math.max(0, ...S.goals.map((g) => g.streak))}🔥</b><span>Best streak</span></div>
+    </div>
+    <div class="section"><h2>Last ${weeks} weeks</h2></div>
+    <div class="card"><div class="heat">${cells}</div></div>
+    <div class="section"><h2>Categories</h2></div>
+    <div class="card">${catRows}</div>
+    ${streaks.length ? `<div class="section"><h2>Hot streaks</h2></div><div class="card">${streaks.map((g) => `<div class="list-item"><span>${esc(cat(g.category_id).emoji)}</span><div class="grow">${esc(g.title)}</div><b class="streak">🔥 ${g.streak}</b></div>`).join('')}</div>` : ''}`;
+  animateRings();
+}
+
+// ---------- Settings ----------
+function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+function isStandalone() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
+function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+
+function tzOptions(cur) {
+  let zones = [];
+  try { zones = Intl.supportedValuesOf('timeZone'); } catch (e) { zones = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu']; }
+  if (!zones.includes(cur)) zones.unshift(cur);
+  return zones.map((z) => `<option ${z === cur ? 'selected' : ''}>${esc(z)}</option>`).join('');
+}
+
+function renderSettings() {
+  const u = S.user;
+  let pushHtml;
+  if (!pushSupported()) {
+    pushHtml = isIOS() && !isStandalone()
+      ? `<div class="note">On iPhone, notifications only work from the installed app. Tap <b>Share</b> <span style="font-size:17px">⎋</span> then <b>Add to Home Screen</b>, open Hero Goals from your home screen, and come back here.</div>`
+      : `<div class="note bad">This browser can't receive push notifications.</div>`;
+  } else {
+    const perm = Notification.permission;
+    pushHtml = `<p class="small muted" style="margin-top:0">${S.push.devices ? `Check-ins go to ${S.push.devices} device${S.push.devices > 1 ? 's' : ''}.` : 'No devices are getting check-ins yet.'} ${perm === 'denied' ? '<br><b style="color:#ff8da1">Notifications are blocked for this app in your phone settings.</b>' : ''}</p>
+      <div class="row wrap"><button class="btn primary" data-act="push-on">🔔 ${perm === 'granted' ? 'Re-connect this device' : 'Turn on check-ins here'}</button><button class="btn" data-act="push-test">Send a test</button></div>`;
+  }
+  const lastRun = S.push.last_run ? Math.round((Date.now() / 1000 - S.push.last_run) / 60) : null;
+  app.innerHTML = `<div class="top"><div><h1>Settings</h1><div class="sub">Signed in as <b>${esc(u.username)}</b></div></div></div>
+    <div class="section"><h2>Notifications</h2></div>
+    <div class="card">${pushHtml}
+      <p class="small muted" style="margin-bottom:0">Check-in times are set on each category or goal (Goals › Categories &amp; check-ins). ${lastRun !== null ? `Check-ins last ran ${lastRun < 1 ? 'just now' : `${lastRun} min ago`}.` : ''}</p></div>
+    <div class="section"><h2>Profile</h2></div>
+    <form class="card" data-form="settings">
+      <label class="field"><span>Your name</span><input type="text" name="name" value="${esc(u.name)}" maxlength="40"></label>
+      <label class="field"><span>Username (to sign in)</span><input type="text" name="username" value="${esc(u.username)}" maxlength="32" autocapitalize="none" autocomplete="username"></label>
+      <label class="field"><span>Time zone</span><select name="tz">${tzOptions(u.tz)}</select></label>
+      <div class="row"><label class="field grow"><span>Quiet from</span><input type="time" name="quiet_from" value="${esc(u.quiet_from)}"></label><label class="field grow"><span>Quiet until</span><input type="time" name="quiet_to" value="${esc(u.quiet_to)}"></label></div>
+      <p class="small muted" style="margin-top:-6px">No check-ins during quiet hours.</p>
+      <p class="err"></p><button class="btn primary block">Save profile</button></form>
+    <div class="section"><h2>Password</h2></div>
+    <form class="card" data-form="password">
+      <input type="text" name="username" value="${esc(u.username)}" autocomplete="username" hidden>
+      <label class="field"><span>Current password</span><input type="password" name="current" autocomplete="current-password" required></label>
+      <label class="field"><span>New password (8+ characters)</span><input type="password" name="new" autocomplete="new-password" required minlength="8"></label>
+      <p class="err"></p><button class="btn block">Change password</button></form>
+    ${u.is_owner ? `<div class="section"><h2>Family</h2></div><div class="card" id="family"><p class="muted small" style="margin:0">Loading…</p></div>` : ''}
+    <div class="section"><h2>Install the app</h2></div>
+    <div class="card small">${isStandalone() ? '✅ You\'re using the installed app.' : `<p style="margin-top:0"><b>iPhone:</b> in Safari tap Share, then <b>Add to Home Screen</b>.</p><p style="margin-bottom:0"><b>Android:</b> in Chrome tap ⋮, then <b>Install app</b> (or Add to Home screen).</p>`}</div>
+    <button class="btn danger block" style="margin-top:22px" data-act="logout">Sign out</button>
+    <p class="small muted center" style="margin-top:18px">Hero Goals · made for the Bitton family</p>`;
+  if (u.is_owner) loadFamily();
+}
+
+async function loadFamily() {
+  const box = $('#family');
+  if (!box) return;
+  try {
+    const { members } = await api('members');
+    box.innerHTML = members.map((m) => `<div class="list-item"><span style="font-size:22px">${m.is_owner ? '👑' : '🦸'}</span>
+      <div class="grow"><b>${esc(m.name || m.username)}</b><div class="small muted">${m.joined ? `@${esc(m.username)} · ${m.level_xp.toLocaleString()} XP` : 'Invited, hasn\'t joined yet'}</div></div>
+      ${m.is_owner ? '' : `<button class="btn sm" data-act="member-link" data-id="${m.id}">${m.joined ? 'Reset link' : 'Invite link'}</button><button class="icon-btn" data-act="member-remove" data-id="${m.id}" data-name="${esc(m.name)}" aria-label="Remove">✕</button>`}</div>`).join('')
+      + `<p class="small muted">Everyone gets their own login, goals, categories and heroes. Nobody sees anyone else's.</p><button class="btn block" data-act="member-invite">+ Invite family</button>`;
+  } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+function shareLink(token, kind, name) {
+  const url = new URL(`#/join/${token}`, location.href.split('#')[0]).href;
+  const msg = kind === 'reset' ? `Here's a link to reset your Hero Goals password: ${url}` : `${name ? name + ', y' : 'Y'}ou're invited to Hero Goals! Pick your heroes and set your password here: ${url}`;
+  sheet(`<h2>${kind === 'reset' ? 'Reset link' : 'Invite link'}</h2>
+    <p class="muted">Send this to ${esc(name || 'them')}. It works once${kind === 'reset' ? ' and expires in 2 days' : ' and expires in 14 days'}.</p>
+    <div class="copy-box"><input type="text" readonly value="${esc(url)}" id="share-url"><button class="btn sm" data-act="copy">Copy</button></div>
+    <div class="actions">${navigator.share ? `<button class="btn primary" data-act="share" data-msg="${esc(msg)}">Share…</button>` : ''}<button class="btn" data-close>Done</button></div>`);
+}
+
+// ---------- Push ----------
+function b64u(s) {
+  const pad = '='.repeat((4 - (s.length % 4)) % 4);
+  const raw = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+function deviceName() {
+  const ua = navigator.userAgent;
+  if (/iphone/i.test(ua)) return 'iPhone';
+  if (/ipad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/android/i.test(ua)) return 'Android';
+  if (/mac/i.test(ua)) return 'Mac';
+  if (/windows/i.test(ua)) return 'Windows';
+  return 'Browser';
+}
+async function subscribe() {
+  const reg = await navigator.serviceWorker.ready;
+  const key = b64u(S.push.public_key);
+  let sub = await reg.pushManager.getSubscription();
+  if (sub) {
+    // A subscription made with an older key can't be reused.
+    const old = sub.options && sub.options.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
+    if (old && (old.length !== key.length || old.some((b, i) => b !== key[i]))) { await sub.unsubscribe(); sub = null; }
+  }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const j = sub.toJSON();
+  const r = await api('push_subscribe', { endpoint: j.endpoint, keys: j.keys, device: deviceName() });
+  S.push.devices = r.devices;
+}
+async function enablePush() {
+  if (!pushSupported()) return toast('Install the app to your home screen first.');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') return toast('Notifications are off. Allow them in your phone settings for Hero Goals.');
+  try { await subscribe(); toast('🔔 Check-ins are on for this device'); renderSettings(); }
+  catch (e) { toast('Could not turn on notifications: ' + e.message); }
+}
+async function syncPush() {
+  if (!pushSupported() || Notification.permission !== 'granted') return;
+  try { await subscribe(); } catch (e) { /* try again next time */ }
+}
+
+// ---------- Sign in, invites, first run ----------
+function renderLogin() {
+  app.innerHTML = `<div class="auth fade-in"><img class="logo" src="icons/icon-192.png" alt="">
+    <h1>Hero Goals</h1><p class="tag">Level up the heroes in you.</p>
+    <form class="card" data-form="login">
+      <label class="field"><span>Username</span><input type="text" name="username" autocomplete="username" autocapitalize="none" required></label>
+      <label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <p class="err"></p><button class="btn primary block">Sign in</button></form>
+    <p class="small muted center" style="margin-top:16px">Family member? Ask for an invite link.</p></div>`;
+}
+
+let joinPicks = [];
+async function renderJoin(token) {
+  tabs.hidden = true;
+  app.innerHTML = `<div class="boot"><div class="boot-ring"></div></div>`;
+  let info;
+  try { info = await api('invite_info', { token }); }
+  catch (e) {
+    app.innerHTML = `<div class="auth"><h1>Hero Goals</h1><div class="note bad" style="margin-top:18px">${esc(e.message)}</div><a class="btn block" style="margin-top:12px" href="#/">Go to sign in</a></div>`;
+    return;
+  }
+  CATALOG = info.catalog;
+  if (info.kind === 'reset') {
+    app.innerHTML = `<div class="auth fade-in"><img class="logo" src="icons/icon-192.png" alt=""><h1>New password</h1><p class="tag">For ${esc(info.name || info.username)} (@${esc(info.username)})</p>
+      <form class="card" data-form="join" data-token="${esc(token)}" data-kind="reset">
+        <input type="text" name="username" value="${esc(info.username)}" autocomplete="username" hidden>
+        <label class="field"><span>New password (8+ characters)</span><input type="password" name="password" autocomplete="new-password" required minlength="8"></label>
+        <p class="err"></p><button class="btn primary block">Save and sign in</button></form></div>`;
+    return;
+  }
+  joinPicks = ['indy', 'bond', 'santa', 'jesus', 'connection', 'disney'].slice(0, 0);
+  app.innerHTML = `<div class="auth fade-in" style="max-width:560px"><img class="logo" src="icons/icon-192.png" alt=""><h1>Welcome, ${esc(info.name)}!</h1>
+    <p class="tag">You've been invited to Hero Goals. Pick the heroes you want to level up.</p>
+    <form data-form="join" data-token="${esc(token)}" data-kind="invite">
+      <div class="section" style="margin-top:0"><h2>1. Choose your heroes</h2><span class="small muted" id="pick-count">Pick up to 6</span></div>
+      <div id="join-gallery">${gallerySheet(true, joinPicks)}</div>
+      <div class="section"><h2>2. Your login</h2></div>
+      <div class="card">
+        <label class="field"><span>Your name</span><input type="text" name="name" value="${esc(info.name)}" maxlength="40"></label>
+        <label class="field"><span>Username</span><input type="text" name="username" autocomplete="username" autocapitalize="none" required maxlength="32" placeholder="e.g. ${esc((info.name || 'hero').toLowerCase().replace(/[^a-z0-9]/g, ''))}"></label>
+        <label class="field"><span>Password (8+ characters)</span><input type="password" name="password" autocomplete="new-password" required minlength="8"></label>
+        <p class="err"></p><button class="btn primary block">Let's go</button></div>
+    </form></div>`;
+}
+
+function renderFirstPassword() {
+  app.innerHTML = `<div class="auth fade-in"><img class="logo" src="icons/icon-192.png" alt=""><h1>Make it yours</h1>
+    <p class="tag">First, swap the starting password for one only you know.</p>
+    <form class="card" data-form="password" data-first="1">
+      <input type="text" name="username" value="${esc(S.user.username)}" autocomplete="username" hidden>
+      ${lastPassword ? '' : '<label class="field"><span>Starting password</span><input type="password" name="current" autocomplete="current-password" required></label>'}
+      <label class="field"><span>New password (8+ characters)</span><input type="password" name="new" autocomplete="new-password" required minlength="8"></label>
+      <p class="err"></p><button class="btn primary block">Save password</button></form></div>`;
+}
+
+function renderWelcome() {
+  let tz = S.user.tz;
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (e) { /* keep */ }
+  app.innerHTML = `<div class="auth fade-in" style="max-width:560px"><h1>Assemble your heroes</h1>
+    <p class="tag">Each goal you crush earns XP for its category. Your heroes take a share of each category and level up as you go.</p>
+    <div class="hero-grid">${S.heroes.map(heroCard).join('')}</div>
+    <p class="small muted center" style="margin:12px 0 20px">You can swap heroes, tune their mix or create your own any time.</p>
+    <form class="card" data-form="welcome">
+      <label class="field"><span>What should we call you?</span><input type="text" name="name" value="${esc(S.user.name)}" maxlength="40"></label>
+      <label class="field"><span>Time zone</span><select name="tz">${tzOptions(tz)}</select></label>
+      <p class="err"></p><button class="btn primary block">Start my adventure</button></form></div>`;
+  animateRings();
+}
+
+// ---------- Sheets & toasts ----------
+function sheet(html) {
+  closeSheet();
+  const bg = document.createElement('div');
+  bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) closeSheet(); });
+  $('#sheet-root').appendChild(bg);
+  const first = $('input:not([type=hidden]):not([hidden]), select', bg);
+  if (first && !('ontouchstart' in window)) first.focus();
+}
+function closeSheet() { $('#sheet-root').innerHTML = ''; }
+function toast(msg, kind = '') {
+  const t = document.createElement('div');
+  t.className = 'toast ' + kind;
+  t.textContent = msg;
+  $('#toast-root').appendChild(t);
+  setTimeout(() => { t.style.transition = 'opacity .4s'; t.style.opacity = '0'; }, kind === 'xp' ? 1800 : 3200);
+  setTimeout(() => t.remove(), kind === 'xp' ? 2300 : 3700);
+}
+
+// ---------- Clicks ----------
+const ACTS = {
+  nav: (el) => { location.hash = el.dataset.to; },
+  checkin: () => { location.hash = '#/checkin'; },
+  tick: (el) => tick(+el.dataset.id),
+  undo: async (el) => { closeSheet(); try { await api('undo', { goal_id: +el.dataset.id }); rerender(); } catch (e) { toast(e.message); } },
+  'ci-close': () => closeCheckin(),
+  'ci-yes': () => ciAnswer('yes'),
+  'ci-no': () => ciStep('now'),
+  'ci-later': () => ciStep('later'),
+  'ci-answer': (el) => ciAnswer(el.dataset.a, el.dataset.h !== undefined ? parseFloat(el.dataset.h) : undefined),
+  'ci-next': () => { CI.i++; ciStep('quote'); },
+  'ci-done-now': () => ciAnswer('yes'),
+  'hero-add': () => sheet(`<h2>Add a hero</h2><p class="muted" style="margin-top:-6px">Each comes with its own ranks and a starting mix you can tune.</p>${gallerySheet()}<button class="btn block" style="margin-top:14px" data-act="hero-custom">✨ Create your own hero</button>`),
+  'hero-custom': () => heroEditSheet(null),
+  'hero-edit': (el) => heroEditSheet(S.heroes.find((h) => h.id === +el.dataset.id)),
+  'gal-add': async (el) => {
+    closeSheet();
+    try { const r = await api('hero_add', { preset: el.dataset.k }); toast(`${CATALOG[el.dataset.k].emoji} ${CATALOG[el.dataset.k].name} joined your team`); location.hash = `#/hero/${r.id}`; } catch (e) { toast(e.message); }
+  },
+  'gal-toggle': (el) => {
+    const k = el.dataset.k;
+    if (joinPicks.includes(k)) joinPicks = joinPicks.filter((x) => x !== k);
+    else if (joinPicks.length < 6) joinPicks.push(k);
+    else return toast('Up to 6 heroes to start. You can add more later.');
+    el.classList.toggle('on', joinPicks.includes(k));
+    $('#pick-count').textContent = `${joinPicks.length} of 6 picked`;
+  },
+  'hero-remove': (el) => sheet(`<h2>Retire this hero?</h2><p class="muted">Its meter goes away. Your XP stays in your categories, so you can bring the hero back later at the same level.</p>
+    <div class="actions"><button class="btn" data-close>Keep</button><button class="btn danger" data-act="hero-remove-yes" data-id="${el.dataset.id}">Retire</button></div>`),
+  'hero-remove-yes': async (el) => { closeSheet(); try { await api('hero_remove', { id: +el.dataset.id }); location.hash = '#/heroes'; } catch (e) { toast(e.message); } },
+  'mix-save': async (el) => {
+    const mix = $$('[data-mix]').map((i) => ({ category_id: +i.dataset.mix, pct: +i.value }));
+    try { await api('hero_mix', { id: +el.dataset.id, mix }); toast('Mix saved'); rerender(); } catch (e) { toast(e.message); }
+  },
+  'goal-new': (el) => goalSheet(null, el.dataset.cat ? +el.dataset.cat : null),
+  'goal-edit': (el) => goalSheet(goalById(+el.dataset.id)),
+  'goal-delete': async (el) => { closeSheet(); try { await api('goal_delete', { id: +el.dataset.id }); toast('Goal removed. Its XP stays.'); rerender(); } catch (e) { toast(e.message); } },
+  starter: async (el) => {
+    const cad = el.dataset.cad;
+    try {
+      await api('goal_save', { title: el.dataset.t, category_id: +el.dataset.cat, cadence: cad, target: +el.dataset.target, days: +el.dataset.days, points: POINTS[cad], reminder: null });
+      toast('Goal added'); rerender();
+    } catch (e) { toast(e.message); }
+  },
+  cadence: (el) => {
+    const f = el.closest('form');
+    const seg = el.parentElement;
+    seg.dataset.cadence = el.dataset.c;
+    $$('button', seg).forEach((b) => b.classList.toggle('on', b === el));
+    $('.days-row', f).hidden = el.dataset.c !== 'days';
+    $('.target-row', f).hidden = !['weekly', 'monthly', 'annual'].includes(el.dataset.c);
+    if (!f.dataset.id) $('[name=points]', f).value = POINTS[el.dataset.c];
+  },
+  day: (el) => el.classList.toggle('on'),
+  'sched-mode': (el) => {
+    const s = el.closest('.sched');
+    s.dataset.mode = el.dataset.m;
+    $$('.seg button', s).forEach((b) => b.classList.toggle('on', b === el));
+    $('.sched-times', s).hidden = el.dataset.m !== 'times';
+    $('.sched-every', s).hidden = el.dataset.m !== 'every';
+  },
+  'time-add': (el) => { const box = $('.times', el.closest('.sched-times')); box.insertAdjacentHTML('beforeend', timeInput('12:00')); },
+  'time-del': (el) => el.parentElement.remove(),
+  'cat-new': () => catSheet(null),
+  'cat-edit': (el) => catSheet(cat(+el.dataset.id)),
+  'cat-archive': async (el) => { closeSheet(); try { await api('category_archive', { id: +el.dataset.id }); toast('Category archived'); rerender(); } catch (e) { toast(e.message); } },
+  'cat-restore': async (el) => { try { await api('category_archive', { id: +el.dataset.id, restore: 1 }); rerender(); } catch (e) { toast(e.message); } },
+  emoji: (el) => { $('[name=emoji]', el.closest('form')).value = el.dataset.e; },
+  'push-on': () => enablePush(),
+  'push-test': async () => {
+    try { const r = await api('push_test'); toast(r.sent ? `Test sent to ${r.sent} device${r.sent > 1 ? 's' : ''}` : r.error); } catch (e) { toast(e.message); }
+  },
+  logout: async () => { try { await api('logout'); } catch (e) { /* fine */ } S = null; location.hash = '#/'; render(); },
+  'member-invite': () => sheet(`<h2>Invite family</h2><form data-form="invite"><label class="field"><span>Their name</span><input type="text" name="name" required maxlength="40" placeholder="e.g. Sarah"></label><p class="err"></p>
+    <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Make invite link</button></div></form>`),
+  'member-link': async (el) => { try { const r = await api('member_link', { id: +el.dataset.id }); shareLink(r.token, r.kind, el.closest('.list-item').querySelector('b').textContent); } catch (e) { toast(e.message); } },
+  'member-remove': (el) => sheet(`<h2>Remove ${esc(el.dataset.name)}?</h2><p class="muted">This deletes their account, goals and heroes for good.</p>
+    <div class="actions"><button class="btn" data-close>Cancel</button><button class="btn danger" data-act="member-remove-yes" data-id="${el.dataset.id}">Remove</button></div>`),
+  'member-remove-yes': async (el) => { closeSheet(); try { await api('member_remove', { id: +el.dataset.id }); loadFamily(); } catch (e) { toast(e.message); } },
+  copy: () => { const i = $('#share-url'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(() => toast('Copied'), () => document.execCommand('copy')); },
+  share: (el) => navigator.share({ text: el.dataset.msg }).catch(() => {}),
+};
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  e.preventDefault();
+  const fn = ACTS[el.dataset.act];
+  if (fn) fn(el, e);
+});
+document.addEventListener('input', (e) => {
+  const r = e.target.closest('[data-mix]');
+  if (r) { const p = $(`[data-pct="${r.dataset.mix}"]`, r.closest('form, .card, .sheet') || document); if (p) p.textContent = r.value + '%'; }
+});
+
+// ---------- Forms ----------
+const FORMS = {
+  async login(f, d) {
+    await api('login', d);
+    lastPassword = d.password;
+    await loadState();
+    location.hash = '#/';
+    render();
+    syncPush();
+  },
+  async join(f, d) {
+    if (f.dataset.kind === 'invite') {
+      if (!joinPicks.length) throw new Error('Pick at least one hero.');
+      let tz = 'America/Denver';
+      try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (e) { /* keep */ }
+      await api('invite_accept', { token: f.dataset.token, username: d.username, password: d.password, name: d.name, heroes: joinPicks, tz });
+    } else {
+      await api('invite_accept', { token: f.dataset.token, password: d.password });
+    }
+    await loadState();
+    location.hash = '#/';
+    render();
+  },
+  async password(f, d) {
+    await api('password', { current: d.current || lastPassword, new: d.new });
+    lastPassword = '';
+    toast('Password saved');
+    if (f.dataset.first) { await loadState(); render(); } else f.reset();
+  },
+  async welcome(f, d) {
+    await api('settings_save', { name: d.name, tz: d.tz });
+    render();
+    setTimeout(() => sheet(`<h2>Turn on check-ins?</h2><p class="muted">Hero Goals checks in with a quote and asks how your goals are going. ${isIOS() && !isStandalone() ? 'On iPhone, first add this app to your Home Screen (Share › Add to Home Screen) and open it from there.' : ''}</p>
+      <div class="actions"><button class="btn" data-close>Later</button>${pushSupported() ? '<button class="btn primary" data-act="push-on" data-close>Turn on</button>' : ''}</div>`), 400);
+  },
+  async settings(f, d) {
+    await api('settings_save', d);
+    toast('Saved');
+    renderSettings();
+  },
+  async goal(f, d) {
+    const cad = $('[data-cadence]', f).dataset.cadence;
+    let days = 0;
+    $$('.daypick button', f).forEach((b, i) => { if (b.classList.contains('on')) days |= 1 << i; });
+    await api('goal_save', { id: f.dataset.id ? +f.dataset.id : null, title: d.title, why: d.why, category_id: +d.category_id, cadence: cad, days: cad === 'days' ? days : 127, target: +d.target || 1, points: +d.points, reminder: readSched(f) });
+    closeSheet();
+    toast(f.dataset.id ? 'Goal saved' : 'Goal added. Go get it.');
+    rerender();
+  },
+  async cat(f, d) {
+    await api('category_save', { id: f.dataset.id ? +f.dataset.id : null, name: d.name, emoji: d.emoji, color: d.color, reminder: readSched(f) });
+    closeSheet();
+    rerender();
+  },
+  async hero(f, d) {
+    const payload = { id: f.dataset.id ? +f.dataset.id : null, name: d.name, meter: d.meter, emoji: d.emoji, color: d.color, color2: d.color2, tagline: d.tagline, ranks: d.ranks.split('\n') };
+    if (f.dataset.id) payload.mix = S.heroes.find((h) => h.id === +f.dataset.id).mix;
+    else payload.mix = $$('[data-mix]', f).map((i) => ({ category_id: +i.dataset.mix, pct: +i.value }));
+    const r = await api('hero_save', payload);
+    closeSheet();
+    location.hash = `#/hero/${r.id}`;
+    rerender();
+  },
+  async invite(f, d) {
+    const r = await api('member_invite', d);
+    closeSheet();
+    loadFamily();
+    shareLink(r.token, 'invite', d.name);
+  },
+};
+document.addEventListener('submit', async (e) => {
+  const f = e.target.closest('form[data-form]');
+  if (!f) return;
+  e.preventDefault();
+  const err = $('.err', f);
+  if (err) err.textContent = '';
+  const btn = $('button:not([type=button])', f);
+  if (btn) btn.disabled = true;
+  const d = Object.fromEntries(new FormData(f).entries());
+  try { await FORMS[f.dataset.form](f, d); }
+  catch (ex) { if (err) err.textContent = ex.message; else toast(ex.message); }
+  finally { if (btn && btn.isConnected) btn.disabled = false; }
+});
+
+boot();
+})();
