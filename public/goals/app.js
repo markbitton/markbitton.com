@@ -289,7 +289,7 @@ async function boot() {
   if (sp) {
     const go = () => { if (!sp.isConnected) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 600); };
     sp.addEventListener('click', go);
-    setTimeout(go, 12000);
+    setTimeout(go, 25000);
   }
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
