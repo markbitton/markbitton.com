@@ -71,6 +71,7 @@ function gt_schema(PDO $pdo) {
     if ($ver === 9) { gt_migrate_10($pdo); $ver = 10; }
     if ($ver === 10) { gt_migrate_11($pdo); $ver = 11; }
     if ($ver === 11) { gt_migrate_12($pdo); $ver = 12; }
+    if ($ver === 12) { $pdo->exec("UPDATE heroes SET ranks = replace(ranks, '\"Wonder\"]', '\"Wonder Woman\"]') WHERE preset = 'wonder'"); $pdo->exec('PRAGMA user_version = 13'); $ver = 13; } // top rank is Wonder Woman
     if ($ver >= 1) return;
     $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec("
@@ -203,6 +204,7 @@ function gt_schema(PDO $pdo) {
     gt_migrate_10($pdo);
     gt_migrate_11($pdo);
     gt_migrate_12($pdo);
+    $pdo->exec('PRAGMA user_version = 13');
 }
 
 // v10: "do it later" on a goal hides it until a given day.

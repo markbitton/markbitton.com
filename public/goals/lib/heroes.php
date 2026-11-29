@@ -92,7 +92,7 @@ function gt_hero_catalog() {
             'name' => 'Wonder Woman', 'meter' => 'Amazon Meter', 'emoji' => '🦸‍♀️', 'icon' => 'shield',
             'color' => '#e8b923', 'color2' => '#8c1c24',
             'tagline' => 'Strength with a heart.',
-            'ranks' => ['Islander', 'Trainee', 'Warrior', 'Lasso Bearer', 'Champion', 'Amazon Princess', 'Goddess of Truth', 'Wonder'],
+            'ranks' => ['Islander', 'Trainee', 'Warrior', 'Lasso Bearer', 'Champion', 'Amazon Princess', 'Goddess of Truth', 'Wonder Woman'],
             'icons' => ['🏝️', '🗡️', '🏹', '🪢', '⚔️', '🛡️', '👑', '⚡', '🌟', '🦸‍♀️'],
             'mix' => ['Physical' => 50, 'Emotional' => 30, 'Spiritual' => 20],
         ],
