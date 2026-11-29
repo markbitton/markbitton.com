@@ -79,11 +79,12 @@ function gt_hero_catalog() {
             'mix' => ['Connection' => 60, 'Emotional' => 40],
         ],
         'disney' => [
-            'name' => 'Walt Disney', 'meter' => 'Walt Disney Meter', 'emoji' => '🏰', 'icon' => 'castle',
+            'name' => 'The Dreamer', 'meter' => 'Dreamer Meter', 'emoji' => '🏰', 'icon' => 'castle',
             'color' => '#7b6cff', 'color2' => '#16124a',
-            'tagline' => 'If you can dream it, build it.',
-            'ranks' => ['Dreamer', 'Sketch Artist', 'Storyteller', 'Imagineer', 'Studio Head', 'Park Builder', 'Kingdom Maker', 'Empire of Imagination'],
-            'icons' => ['💭', '✏️', '🐭', '📖', '🎬', '🎡', '🎢', '🎆', '🌟', '🏰'],
+            'tagline' => 'All our dreams can come true, if we have the courage to pursue them.',
+            'ranks' => ['Daydreamer', 'Jules Verne', 'Thomas Edison', 'The Wright Brothers', 'Amelia Earhart', 'Martin Luther King Jr.', 'Neil Armstrong', 'Walt Disney'],
+            'icons' => ['💭', '📚', '💡', '🛩️', '✈️', '🎤', '🚀', '🌕', '🎆', '🏰'],
+            'labels' => ['Head in the Clouds', 'A Book of Wonders', 'A Bright Idea', 'First Flight', 'Across the Ocean', 'A Big Dream Out Loud', 'Liftoff', 'Moonshot', 'Fireworks', 'The Magic Castle'],
             'mix' => ['Financial' => 60, 'Mental' => 30, 'Emotional' => 10],
         ],
         // More heroes for the family to choose from.

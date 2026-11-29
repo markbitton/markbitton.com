@@ -63,6 +63,7 @@ function gt_schema(PDO $pdo) {
     if ($ver === 3) { gt_migrate_4($pdo); $ver = 4; }
     if ($ver === 4) { gt_migrate_5($pdo); $ver = 5; }
     if ($ver === 5) { gt_migrate_6($pdo); $ver = 6; }
+    if ($ver === 6) { gt_migrate_7($pdo); $ver = 7; }
     if ($ver >= 1) return;
     $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec("
@@ -190,7 +191,7 @@ function gt_schema(PDO $pdo) {
     CREATE TABLE IF NOT EXISTS attempts (ip TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
     ");
-    $pdo->exec('PRAGMA user_version = 6');
+    $pdo->exec('PRAGMA user_version = 7');
 }
 
 // v2: custom art for Bond (suit, car, pistol; no martini) and a Christus statue for Jesus.
@@ -201,6 +202,15 @@ function gt_migrate_2(PDO $pdo) {
     $pdo->prepare("UPDATE heroes SET ranks = ? WHERE preset = 'bond' AND ranks LIKE '%Shaken Not Stirred%'")->execute([json_encode($cat['bond']['ranks'])]);
     $pdo->prepare("UPDATE heroes SET emoji = ? WHERE preset = 'jesus' AND emoji = '✝️'")->execute([$cat['jesus']['emoji']]);
     $pdo->exec('PRAGMA user_version = 2');
+}
+
+// v7: the Walt Disney Meter becomes the Dreamer Meter, with Walt Disney on top.
+function gt_migrate_7(PDO $pdo) {
+    $pdo->exec('PRAGMA user_version = 7');
+    $d = gt_hero_catalog()['disney'];
+    $pdo->prepare("UPDATE heroes SET name = ?, meter = ?, tagline = ?, ranks = ? WHERE preset = 'disney' AND name = 'Walt Disney'")
+        ->execute([$d['name'], $d['meter'], $d['tagline'], json_encode($d['ranks'])]);
+    $pdo->prepare("UPDATE heroes SET icons = ? WHERE preset = 'disney' AND icons IS NOT NULL")->execute([json_encode($d['icons'], JSON_UNESCAPED_UNICODE)]);
 }
 
 // v6: Honor category and hero, his/hers hero versions, Santa = courage and
