@@ -131,6 +131,21 @@ $t = gt_teams_for(1)[0];
 eq('team score adds members', $t['total_xp'], $before);
 eq('team has 2 members', count($t['members']), 2);
 
+// Team goals: everyone's check-ins add up toward one target
+gt_exec("INSERT INTO team_goals (team_id, title, cadence, target, created_by, created_at) VALUES (?, 'Family dinner', 'weekly', 3, 1, ?)", [$tid, date('c')]);
+$tg = (int)db()->lastInsertId();
+$tday = gt_now(gt_one('SELECT * FROM users WHERE id = 1'))->format('Y-m-d');
+gt_exec('INSERT INTO team_goal_logs (team_goal_id, user_id, day, created_at) VALUES (?, 1, ?, ?), (?, 1, ?, ?), (?, ?, ?, ?)', [$tg, $tday, date('c'), $tg, $tday, date('c'), $tg, $kid, $tday, date('c')]);
+$t2 = gt_teams_for(1)[0];
+eq('team goal counts every member', [$t2['goals'][0]['count'], $t2['goals'][0]['done']], [3, true]);
+eq('team goal shows who did what', array_column($t2['goals'][0]['by'], 'count'), [2, 1]);
+eq('team goal check-ins add to the team score', $t2['total_xp'], $before + 3 * GT_TEAM_GOAL_XP);
+eq('team goals show up for teammates on Today', count(gt_my_team_goals($kid)), 1);
+gt_exec('INSERT INTO team_goal_logs (team_goal_id, user_id, day, created_at) VALUES (?, 1, ?, ?)', [$tg, '2000-01-03', date('c')]);
+eq('old weeks do not count', gt_teams_for(1)[0]['goals'][0]['count'], 3);
+gt_exec('UPDATE team_goals SET archived = 1 WHERE id = ?', [$tg]);
+eq('removed team goal is gone', count(gt_teams_for(1)[0]['goals']), 0);
+
 // Hero status: rises and falls with consistency over 90 days
 gt_exec("INSERT INTO users (username, name, hash, tz, created_at) VALUES ('stat', 'Stat', 'x', 'America/Denver', ?)", [date('c')]);
 $sid = (int)db()->lastInsertId();

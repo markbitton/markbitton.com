@@ -469,3 +469,9 @@ details.how p { margin: 6px 0 0; }
 ol.steps { padding-left: 20px; line-height: 1.6; }
 ol.steps li { margin-bottom: 6px; }
 .kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--line2); border-radius: 6px; }
+
+.tg-head { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 8px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.tg-head b { font-weight: 800; }
+.team-goal .tg-who { font-size: 11px; color: var(--muted); margin-top: 5px; }
+.team-goal .tg-plus .n { font-size: 15px; color: #ffc94d; }
+.team-goal.done .tg-plus .n { color: #ffc94d; }

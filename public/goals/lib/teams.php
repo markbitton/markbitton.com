@@ -88,10 +88,13 @@ function gt_teams_for($uid) {
                 'week_xp' => $xp['week'], 'total_xp' => $xp['total'], 'level' => gt_level($xp['total'])['level']];
         }
         usort($members, function ($a, $b) { return $b['week_xp'] <=> $a['week_xp']; });
+        $u = gt_one('SELECT * FROM users WHERE id = ?', [$uid]);
+        $week += gt_team_goal_xp((int)$t['id'], gt_now($u)->modify('-6 days')->format('Y-m-d'));
+        $total += gt_team_goal_xp((int)$t['id']);
         $out[] = [
             'id' => (int)$t['id'], 'name' => $t['name'], 'emoji' => $t['emoji'], 'code' => $t['code'],
             'mine' => (int)$t['created_by'] === (int)$uid, 'week_xp' => $week, 'total_xp' => $total,
-            'members' => $members,
+            'members' => $members, 'goals' => gt_team_goals((int)$t['id'], $uid),
         ] + gt_level($total);
     }
     return $out;
@@ -123,4 +126,88 @@ function gt_public_view($uid) {
         'today' => $s['today'], 'categories' => $cats, 'goals' => $goals, 'heroes' => $heroes,
         'history' => $history, 'week_xp' => $xp['week'], 'total_xp' => $xp['total'],
     ];
+}
+
+// v11: team goals. Anyone on a team can add one; every member's check-ins add up
+// toward one shared target per day, week, month or year.
+function gt_migrate_11(PDO $pdo) {
+    $pdo->exec("
+    CREATE TABLE IF NOT EXISTS team_goals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        emoji TEXT NOT NULL DEFAULT '🎯',
+        cadence TEXT NOT NULL DEFAULT 'weekly',
+        target INTEGER NOT NULL DEFAULT 1,
+        created_by INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        archived INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS team_goal_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        team_goal_id INTEGER NOT NULL REFERENCES team_goals(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        day TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS team_goal_logs_goal ON team_goal_logs(team_goal_id, day);
+    ");
+    $pdo->exec('PRAGMA user_version = 11');
+}
+
+const GT_TEAM_GOAL_XP = 10; // each check-in on a team goal adds this to the team score
+
+function gt_team_goal_label($cadence, $target) {
+    $t = (int)$target;
+    $per = ['daily' => 'today', 'weekly' => 'this week', 'monthly' => 'this month', 'annual' => 'this year'][$cadence] ?? 'this week';
+    return "$t $per";
+}
+
+// Team goals with this period's progress, counted in the viewer's time zone.
+function gt_team_goals($tid, $uid) {
+    $u = gt_one('SELECT * FROM users WHERE id = ?', [$uid]);
+    $now = gt_now($u);
+    $today = $now->format('Y-m-d');
+    $out = [];
+    foreach (gt_all('SELECT * FROM team_goals WHERE team_id = ? AND archived = 0 ORDER BY id', [$tid]) as $g) {
+        [$start, $len] = gt_period_bounds($g['cadence'], $now->setTime(0, 0));
+        $from = $start->format('Y-m-d');
+        $to = $start->modify('+' . ($len - 1) . ' days')->format('Y-m-d');
+        $by = [];
+        foreach (gt_all('SELECT l.user_id, COALESCE(NULLIF(u.name, \'\'), u.username) AS name, COUNT(*) AS n FROM team_goal_logs l JOIN users u ON u.id = l.user_id
+                WHERE l.team_goal_id = ? AND l.day BETWEEN ? AND ? GROUP BY l.user_id ORDER BY n DESC', [$g['id'], $from, $to]) as $r) {
+            $by[] = ['user_id' => (int)$r['user_id'], 'name' => $r['name'], 'count' => (int)$r['n'], 'me' => (int)$r['user_id'] === (int)$uid];
+        }
+        $count = array_sum(array_column($by, 'count'));
+        $out[] = [
+            'id' => (int)$g['id'], 'team_id' => (int)$g['team_id'], 'title' => $g['title'], 'emoji' => $g['emoji'],
+            'cadence' => $g['cadence'], 'target' => (int)$g['target'], 'count' => $count,
+            'done' => $count >= (int)$g['target'], 'label' => gt_team_goal_label($g['cadence'], $g['target']),
+            'mine_today' => (int)gt_val('SELECT COUNT(*) FROM team_goal_logs WHERE team_goal_id = ? AND user_id = ? AND day = ?', [$g['id'], $uid, $today]),
+            'by' => $by, 'mine' => (int)$g['created_by'] === (int)$uid,
+        ];
+    }
+    return $out;
+}
+
+function gt_team_goal_xp($tid, $since = null) {
+    $sql = 'SELECT COUNT(*) FROM team_goal_logs l JOIN team_goals g ON g.id = l.team_goal_id WHERE g.team_id = ?';
+    $args = [$tid];
+    if ($since) { $sql .= ' AND l.day >= ?'; $args[] = $since; }
+    return GT_TEAM_GOAL_XP * (int)gt_val($sql, $args);
+}
+
+// All team goals across a person's teams, for Today.
+function gt_my_team_goals($uid) {
+    $out = [];
+    foreach (gt_all('SELECT t.id, t.name, t.emoji FROM teams t JOIN team_members m ON m.team_id = t.id WHERE m.user_id = ? ORDER BY t.id', [$uid]) as $t) {
+        foreach (gt_team_goals((int)$t['id'], $uid) as $g) $out[] = $g + ['team' => $t['name'], 'team_emoji' => $t['emoji']];
+    }
+    return $out;
+}
+
+function gt_team_goal_for($gid, $uid) {
+    $g = gt_one('SELECT g.* FROM team_goals g JOIN team_members m ON m.team_id = g.team_id AND m.user_id = ? WHERE g.id = ? AND g.archived = 0', [$uid, $gid]);
+    if (!$g) gt_fail('That team goal is gone.', 404);
+    return $g;
 }

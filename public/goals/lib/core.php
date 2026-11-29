@@ -69,6 +69,7 @@ function gt_schema(PDO $pdo) {
     if ($ver === 7) { gt_migrate_8($pdo); $ver = 8; }
     if ($ver === 8) { $pdo->exec('UPDATE heroes SET seen_level = 1'); $pdo->exec('PRAGMA user_version = 9'); $ver = 9; } // levels now come from hero status
     if ($ver === 9) { gt_migrate_10($pdo); $ver = 10; }
+    if ($ver === 10) { gt_migrate_11($pdo); $ver = 11; }
     if ($ver >= 1) return;
     $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec("
@@ -199,6 +200,7 @@ function gt_schema(PDO $pdo) {
     $pdo->exec('PRAGMA user_version = 7');
     gt_migrate_8($pdo);
     gt_migrate_10($pdo);
+    gt_migrate_11($pdo);
 }
 
 // v10: "do it later" on a goal hides it until a given day.

@@ -390,6 +390,43 @@ try {
         if (!gt_val('SELECT 1 FROM team_members WHERE team_id = ?', [$tid])) gt_exec('DELETE FROM teams WHERE id = ?', [$tid]);
         out(['teams' => gt_teams_for((int)$u['id'])]);
 
+    case 'team_goal_save':
+        $u = need_user();
+        $title = str_in($in, 'title', 80);
+        if ($title === '') gt_fail('Name the team goal.');
+        $cad = in_array($in['cadence'] ?? '', ['daily', 'weekly', 'monthly', 'annual'], true) ? $in['cadence'] : 'weekly';
+        $target = max(1, min(1000, (int)($in['target'] ?? 1)));
+        $emoji = str_in($in, 'emoji', 16) ?: '🎯';
+        $gid = (int)($in['id'] ?? 0);
+        if ($gid) {
+            gt_team_goal_for($gid, (int)$u['id']);
+            gt_exec('UPDATE team_goals SET title = ?, emoji = ?, cadence = ?, target = ? WHERE id = ?', [$title, $emoji, $cad, $target, $gid]);
+        } else {
+            $tid = (int)($in['team_id'] ?? 0);
+            if (!gt_val('SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ?', [$tid, $u['id']])) gt_fail('You are not on that team.', 403);
+            if ((int)gt_val('SELECT COUNT(*) FROM team_goals WHERE team_id = ? AND archived = 0', [$tid]) >= 30) gt_fail('That team has a lot of goals already.');
+            gt_exec('INSERT INTO team_goals (team_id, title, emoji, cadence, target, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [$tid, $title, $emoji, $cad, $target, $u['id'], date('c')]);
+        }
+        out(['teams' => gt_teams_for((int)$u['id']), 'state' => gt_state($u)]);
+
+    case 'team_goal_log':
+        $u = need_user();
+        $g = gt_team_goal_for((int)($in['id'] ?? 0), (int)$u['id']);
+        $today = gt_now($u)->format('Y-m-d');
+        if (($in['delta'] ?? 1) < 0) {
+            gt_exec('DELETE FROM team_goal_logs WHERE id = (SELECT id FROM team_goal_logs WHERE team_goal_id = ? AND user_id = ? AND day = ? ORDER BY id DESC LIMIT 1)', [$g['id'], $u['id'], $today]);
+        } else {
+            if ((int)gt_val('SELECT COUNT(*) FROM team_goal_logs WHERE team_goal_id = ? AND user_id = ? AND day = ?', [$g['id'], $u['id'], $today]) >= 50) gt_fail('That is a lot for one day.');
+            gt_exec('INSERT INTO team_goal_logs (team_goal_id, user_id, day, created_at) VALUES (?, ?, ?, ?)', [$g['id'], $u['id'], $today, date('c')]);
+        }
+        out(['teams' => gt_teams_for((int)$u['id']), 'state' => gt_state($u)]);
+
+    case 'team_goal_remove':
+        $u = need_user();
+        $g = gt_team_goal_for((int)($in['id'] ?? 0), (int)$u['id']);
+        gt_exec('UPDATE team_goals SET archived = 1 WHERE id = ?', [$g['id']]);
+        out(['teams' => gt_teams_for((int)$u['id']), 'state' => gt_state($u)]);
+
     case 'team_member':
         $u = need_user();
         $mid = (int)($in['user_id'] ?? 0);

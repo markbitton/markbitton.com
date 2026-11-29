@@ -452,6 +452,9 @@ function teamsHtml(teams) {
       <div class="team-score"><div><span class="small muted">TEAM SCORE · LAST 7 DAYS</span><b>${t.week_xp.toLocaleString()} XP</b></div><div class="lv">LV ${t.level}</div></div>
       <div class="bar"><i style="width:0" data-w="${Math.round(p * 100)}%"></i></div>
       <div class="small muted" style="margin-top:4px">${(t.next - t.total_xp).toLocaleString()} XP to team level ${t.level + 1} · ${t.total_xp.toLocaleString()} XP all time</div>
+      <div class="tg-head"><b>Team goals</b><button class="btn sm" data-act="team-goal-new" data-team="${t.id}">+ Add</button></div>
+      ${t.goals.length ? t.goals.map((g) => teamGoalRow(g, false)).join('') : '<p class="small muted" style="margin:4px 0 0">Set a goal everyone works on together, like family dinners or miles walked.</p>'}
+      <div class="tg-head"><b>Members</b></div>
       <div class="mates">${rows}</div>
       <div class="invite-row"><span class="small muted">Invite code</span><b class="code">${esc(t.code)}</b><button class="btn sm" data-act="team-invite" data-id="${t.id}">Invite</button></div>
     </div>`;
@@ -553,6 +556,7 @@ function renderToday() {
     </div>
     <div class="section"><h2>Today's missions</h2><a class="small muted" href="#/goals">Edit goals ›</a></div>
     ${goalsHtml}
+    ${(S.team_goals || []).length ? `<div class="section"><h2>Team goals</h2><a class="small muted" href="#/team">Team ›</a></div>${S.team_goals.map((g) => teamGoalRow(g, true)).join('')}` : ''}
     <div class="section"><h2>Hero meters</h2><a class="small muted" href="#/heroes">All heroes ›</a></div>
     <div class="hero-grid">${S.heroes.map(heroCard).join('') || '<div class="empty">No heroes yet.</div>'}</div>
     <div class="section"><h2>Word of the day</h2></div>
@@ -589,6 +593,41 @@ function goalRow(g) {
     <div class="grow" data-act="goal-menu" data-id="${g.id}"><div class="t">${esc(g.title)}</div><div class="meta">${meta.join('<span>·</span>')}</div>${g.week ? weekPips(g) : progressBar(g)}</div>
     <button class="check ${multi && !g.done ? 'multi' : ''}" style="--p:${multi ? Math.round((Math.min(g.count, g.target) / g.target) * 100) : 0}%" data-act="tick" data-id="${g.id}" aria-label="${g.done ? 'Done' : multi ? 'Log one more' : 'Mark done'}">${g.done ? '✓' : multi ? `<span class="n">${g.count}/${g.target}</span>` : ''}</button>
   </div>`;
+}
+
+// ---------- Team goals ----------
+const TEAM_CAD = { daily: 'today', weekly: 'this week', monthly: 'this month', annual: 'this year' };
+function teamGoalRow(g, showTeam) {
+  const p = Math.round((Math.min(g.count, g.target) / g.target) * 100);
+  const who = g.by.length ? g.by.map((b) => `${esc(b.me ? 'You' : b.name.split(' ')[0])} ${b.count}`).join(' · ') : 'No check-ins yet';
+  const meta = [`<b class="prog">${g.count} of ${g.target}</b> ${TEAM_CAD[g.cadence]}`];
+  if (showTeam) meta.unshift(`${esc(g.team_emoji)} ${esc(g.team)}`);
+  return `<div class="goal team-goal ${g.done ? 'done' : ''}" style="--cc:#ffb02e">
+    <div class="grow" data-act="team-goal-menu" data-id="${g.id}"><div class="t">${esc(g.emoji)} ${esc(g.title)}</div><div class="meta">${meta.join('<span>·</span>')}</div>
+      <div class="bar thin" style="margin-top:7px;--c1:#ffc94d;--c2:#ff6a3c"><i style="width:${p}%"></i></div><div class="tg-who">${who}</div></div>
+    <button class="check multi tg-plus" style="--p:${p}%" data-act="team-goal-log" data-id="${g.id}" aria-label="I did it, add one"><span class="n">${g.done ? '✓' : '+1'}</span></button>
+  </div>`;
+}
+function teamGoalById(id) {
+  for (const t of TEAMS || []) for (const g of t.goals || []) if (g.id === id) return g;
+  return (S.team_goals || []).find((g) => g.id === id);
+}
+function teamGoalForm(g, teamId) {
+  const cad = g ? g.cadence : 'weekly';
+  return `<form data-form="team-goal" data-id="${g ? g.id : ''}" data-team="${teamId || ''}">
+    <div class="row" style="gap:10px"><label class="field" style="width:74px"><span>Icon</span><input type="text" name="emoji" value="${esc(g ? g.emoji : '🎯')}" maxlength="4" style="text-align:center"></label>
+    <label class="field grow"><span>Team goal</span><input type="text" name="title" required maxlength="80" value="${esc(g ? g.title : '')}" placeholder="e.g. Family dinner together"></label></div>
+    <div class="row" style="gap:10px"><label class="field" style="width:90px"><span>Times</span><input type="number" name="target" min="1" max="1000" value="${g ? g.target : 3}" required inputmode="numeric"></label>
+    <label class="field grow"><span>Per</span><select name="cadence">${Object.entries({ daily: 'Day', weekly: 'Week', monthly: 'Month', annual: 'Year' }).map(([k, v]) => `<option value="${k}" ${k === cad ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
+    <p class="small muted">Everyone on the team can tap +1 when they do it. All check-ins add up toward the target, and each one adds ${10} XP to the team score.</p>
+    <p class="err"></p><div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">${g ? 'Save' : 'Add team goal'}</button></div></form>`;
+}
+async function teamGoalCall(action, data, msg) {
+  const r = await api(action, data);
+  TEAMS = r.teams;
+  setState(r.state);
+  if (msg) toast(msg);
+  rerender();
 }
 
 async function tick(id) {
@@ -1414,6 +1453,22 @@ const ACTS = {
       <button class="btn danger block" style="margin-top:12px" data-act="team-leave" data-id="${t.id}">Leave team</button>
       <p class="small muted center">${t.members.length === 1 ? "You're the last one, so leaving deletes the team." : 'You can rejoin later with the code.'}</p>`);
   },
+  'team-goal-new': (el) => sheet(`<h2>New team goal</h2>${teamGoalForm(null, +el.dataset.team)}`),
+  'team-goal-log': async (el) => {
+    const g = teamGoalById(+el.dataset.id);
+    try { await teamGoalCall('team_goal_log', { id: +el.dataset.id }, g && g.count + 1 === g.target ? `🎉 Team goal reached: ${g.title}` : '+1 for the team'); } catch (e) { toast(e.message); }
+  },
+  'team-goal-menu': (el) => {
+    const g = teamGoalById(+el.dataset.id);
+    if (!g) return;
+    sheet(`<h2>${esc(g.emoji)} ${esc(g.title)}</h2>
+      <p class="muted" style="margin-top:0">${g.count} of ${g.target} ${TEAM_CAD[g.cadence]}${g.by.length ? ': ' + g.by.map((b) => `${esc(b.me ? 'you' : b.name)} ${b.count}`).join(', ') : ''}.</p>
+      ${g.mine_today ? `<button class="btn block" data-act="team-goal-undo" data-id="${g.id}">Undo my last +1 today</button>` : ''}
+      <div class="section"><h2>Edit</h2></div>${teamGoalForm(g)}
+      <button class="btn danger block" style="margin-top:12px" data-act="team-goal-remove" data-id="${g.id}">Remove team goal</button>`);
+  },
+  'team-goal-undo': async (el) => { closeSheet(); try { await teamGoalCall('team_goal_log', { id: +el.dataset.id, delta: -1 }, 'Took back your last +1'); } catch (e) { toast(e.message); } },
+  'team-goal-remove': async (el) => { closeSheet(); try { await teamGoalCall('team_goal_remove', { id: +el.dataset.id }, 'Team goal removed'); } catch (e) { toast(e.message); } },
   'team-leave': async (el) => {
     closeSheet();
     try { TEAMS = (await api('team_leave', { id: +el.dataset.id })).teams; toast('You left the team'); renderTeams(); } catch (e) { toast(e.message); }
@@ -1606,6 +1661,12 @@ const FORMS = {
     closeSheet();
     toast(`You joined ${teamById(r.id).name}!`);
     renderTeams();
+  },
+  async 'team-goal'(f, d) {
+    const payload = { title: d.title, emoji: d.emoji, cadence: d.cadence, target: +d.target };
+    if (f.dataset.id) payload.id = +f.dataset.id; else payload.team_id = +f.dataset.team;
+    await teamGoalCall('team_goal_save', payload, f.dataset.id ? 'Saved' : 'Team goal added');
+    closeSheet();
   },
   async 'team-rename'(f, d) {
     TEAMS = (await api('team_rename', { id: +f.dataset.id, name: d.name, emoji: d.emoji })).teams;

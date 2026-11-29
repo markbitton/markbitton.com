@@ -373,6 +373,7 @@ function gt_state($u) {
         'categories' => $catOut, 'goals' => $goalOut, 'heroes' => $heroOut, 'history' => $history,
         'total_xp' => $totalXp,
         'pending' => (int)gt_val("SELECT COUNT(*) FROM checkins WHERE user_id = ? AND day = ? AND status = 'pending'", [$uid, $today]),
+        'team_goals' => gt_my_team_goals($uid),
         'quote' => gt_quote($qIndex),
         'push' => [
             'public_key' => gt_vapid()['public'],
