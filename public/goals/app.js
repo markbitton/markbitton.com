@@ -91,8 +91,18 @@ async function loadState() {
   setState(body);
   return S;
 }
+// Women get the Lara Croft app icon; everyone else the adventurer.
+function applyIconSet(gender) {
+  const f = gender === 'female';
+  const set = (id, href) => { const el = document.getElementById(id); if (el && el.getAttribute('href') !== href) el.setAttribute('href', href); };
+  set('mf', f ? 'manifest-f.webmanifest' : 'manifest.webmanifest');
+  set('ati', f ? 'icons/f/apple-touch-icon.png' : 'icons/apple-touch-icon.png');
+  set('fav', f ? 'icons/f/icon-192.png' : 'icons/icon-192.png');
+  $$('img.logo').forEach((i) => { i.src = f ? 'icons/f/icon-192.png' : 'icons/icon-192.png'; });
+}
 function setState(s) {
   S = s;
+  applyIconSet(S.user && S.user.gender);
   if (s.catalog) CATALOG = s.catalog;
   const slipped = [];
   for (const h of S.heroes) {
@@ -1375,6 +1385,7 @@ const ACTS = {
     el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));
     $('input[name=gender]', el.closest('form')).value = g;
     $('#join-gallery').innerHTML = gallerySheet(true, joinPicks);
+    applyIconSet(g);
   },
   'hero-remove': (el) => sheet(`<h2>Retire this hero?</h2><p class="muted">Its meter goes away. Your XP stays in your categories, so you can bring the hero back later at the same level.</p>
     <div class="actions"><button class="btn" data-close>Keep</button><button class="btn danger" data-act="hero-remove-yes" data-id="${el.dataset.id}">Retire</button></div>`),
