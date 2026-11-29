@@ -193,9 +193,44 @@ const ART = {
     <path d="M16 40c0-1.1.9-2 2-2s2 .9 2 2v9h-4zM24 40c0-1.1.9-2 2-2s2 .9 2 2v9h-4zM36 40c0-1.1.9-2 2-2s2 .9 2 2v9h-4zM44 40c0-1.1.9-2 2-2s2 .9 2 2v9h-4z" fill="#9fb4cc"/>
     <path d="M29 55V43.6c0-1.7 1.3-3 3-3s3 1.3 3 3V55z" fill="#7f8ea3"/>
     <path d="M6 55h52v3H6z" fill="#b8b3a8"/><path d="M4 58h56v3H4z" fill="#5f8f4e"/></svg>`,
+  gladiator: `<svg viewBox="0 0 64 64" class="hi" aria-hidden="true"><defs>
+    <linearGradient id="hgz" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe3a0"/><stop offset=".5" stop-color="#c8913a"/><stop offset="1" stop-color="#7a4f1c"/></linearGradient>
+    <linearGradient id="hgp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a4f"/><stop offset="1" stop-color="#9c1a1a"/></linearGradient></defs>
+    <path d="M12 25C14 10 24 3.5 32 3.5S50 10 52 25l-5 1.6C44.6 15 38.6 10.4 32 10.4S19.4 15 17 26.6z" fill="url(#hgp)"/>
+    <path d="M18.4 13.4l2.6 3.4M23 8.8l1.8 3.8M28.6 6.2l.8 4M35.4 6.2l-.8 4M41 8.8l-1.8 3.8M45.6 13.4l-2.6 3.4" stroke="#6e1010" stroke-width="1.2"/>
+    <path d="M16.6 30C17 20 23.6 14.6 32 14.6S47 20 47.4 30v8H16.6z" fill="url(#hgz)"/>
+    <path d="M14.6 33.6h34.8v4.6H14.6z" fill="#e8b45a"/><path d="M14.6 37.6h34.8v1.2H14.6z" fill="#7a4f1c"/>
+    <path d="M17 38.8h9l.8 13.6c.1 2.4-1.6 4.4-4 4.4h-.8c-1.8 0-3.3-1.3-3.6-3.1z" fill="url(#hgz)"/>
+    <path d="M47 38.8h-9l-.8 13.6c-.1 2.4 1.6 4.4 4 4.4h.8c1.8 0 3.3-1.3 3.6-3.1z" fill="url(#hgz)"/>
+    <path d="M26 38.8h12l-.7 11.4c-.3 3-2.6 5-5.3 5s-5-2-5.3-5z" fill="#1d1411"/>
+    <circle cx="21.6" cy="47" r="1" fill="#7a4f1c"/><circle cx="42.4" cy="47" r="1" fill="#7a4f1c"/>
+    <path d="M12.4 40.4l4.6-1.6v8.4l-5.6 4.2z M51.6 40.4L47 38.8v8.4l5.6 4.2z" fill="#a8722c"/>
+    <path d="M30.4 15.2c1-.4 2.2-.4 3.2 0V33h-3.2z" fill="#ffe7ad" opacity=".55"/></svg>`,
+  samaritan: `<svg viewBox="0 0 64 64" class="hi" aria-hidden="true">
+    <path d="M2 57.6c10-1.6 50-1.6 60 0V62H2z" fill="#b99f74"/>
+    <path d="M37 27c-4-3-7-5.6-7-8.6 0-2 1.6-3.4 3.4-3.4 1.4 0 2.8.8 3.6 2 .8-1.2 2.2-2 3.6-2 1.8 0 3.4 1.4 3.4 3.4 0 3-3 5.6-7 8.6z" fill="#ff5a6e"/>
+    <circle cx="19" cy="14.6" r="5.6" fill="#e8b98c"/><path d="M13.4 13.6c.6-4 3.2-6 5.6-6s5 2 5.6 6c-1.8-1.6-3.6-2.2-5.6-2.2s-3.8.6-5.6 2.2z" fill="#4a3424"/>
+    <path d="M11.4 58l1.6-28.2c.3-5 3.4-8.2 7.4-8.2 4.6 0 6.8 3.6 7 8.2L28.6 58z" fill="#c9783a"/>
+    <path d="M14.2 34.4l14.4 3.2" stroke="#9a5420" stroke-width="1"/>
+    <path d="M23.4 29.6L41.6 40.2" stroke="#c9783a" stroke-width="5.2" stroke-linecap="round"/>
+    <circle cx="48.6" cy="35.6" r="5.2" fill="#e0b088"/><path d="M43.6 33.4c3-1.6 7.2-1.6 10 .4l-.4 2.2c-2.8-1.6-6.4-1.6-9.4-.2z" fill="#f4f4f4"/>
+    <path d="M37.6 58c.4-8.6 4.4-15.6 11-15.6 5.6 0 8.8 5 9.6 10.4L60 58z" fill="#7d8796"/>
+    <path d="M47.4 44.4l-4.6-3.6" stroke="#7d8796" stroke-width="4.4" stroke-linecap="round"/>
+    <circle cx="42.4" cy="40.6" r="2.4" fill="#e8b98c"/></svg>`,
+  raider: `<svg viewBox="0 0 64 64" class="hi" aria-hidden="true"><defs><linearGradient id="hrt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3fc1b4"/><stop offset="1" stop-color="#1d6f68"/></linearGradient></defs>
+    <path d="M37 13c4 2 6 6 6.6 10.6.4 3 1.4 6 3 8.6" stroke="#4a2c1a" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+    <g fill="#5a3620"><ellipse cx="44" cy="25" rx="2.2" ry="2.8"/><ellipse cx="45.2" cy="29.6" rx="2" ry="2.6"/><ellipse cx="46.6" cy="34" rx="1.8" ry="2.4"/><ellipse cx="48" cy="38" rx="1.4" ry="2"/></g>
+    <path d="M10 62l2.6-18c.8-6 4.6-10 10-11l4.4-.8h10l4.4.8c5.4 1 9.2 5 10 11L54 62z" fill="#d9a77e"/>
+    <path d="M21 62l1.6-24.4c4-2.6 7.2-3.4 9.4-3.4s5.4.8 9.4 3.4L43 62z" fill="url(#hrt)"/>
+    <path d="M28 27.6h8v5.6c-2.4 1.4-5.6 1.4-8 0z" fill="#d9a77e"/>
+    <ellipse cx="32" cy="18.6" rx="7.2" ry="8.4" fill="#e3b28a"/>
+    <path d="M24.6 17.6c.2-6.4 3.6-9.8 7.6-9.8 4.8 0 7.6 3.4 7.6 9-2-2.8-4.6-4.2-7.8-4.2-3 0-5.6 1.6-7.4 5z" fill="#4a2c1a"/>
+    <path d="M18.6 36.6L42 58M45.4 36.6L22 58" stroke="#3a2415" stroke-width="2"/>
+    <path d="M6 52.4l7.4-1.6 1 3.2-2.4.6.6 4.4-2.8.4-.8-4.2-2.4.4z" fill="#22262d"/>
+    <path d="M58 52.4l-7.4-1.6-1 3.2 2.4.6-.6 4.4 2.8.4.8-4.2 2.4.4z" fill="#22262d"/></svg>`,
 };
 // An icon value of "svg:agent" cycles through the suit, the car and the pistol.
-const ART_SETS = { christus: ['christus'], folded: ['folded'], buddha: ['buddha'], temple: ['temple'], agent: ['tux', 'car', 'pistol'], tux: ['tux'], car: ['car'], pistol: ['pistol'] };
+const ART_SETS = { christus: ['christus'], gladiator: ['gladiator'], samaritan: ['samaritan'], raider: ['raider'], folded: ['folded'], buddha: ['buddha'], temple: ['temple'], agent: ['tux', 'car', 'pistol'], tux: ['tux'], car: ['car'], pistol: ['pistol'] };
 // A hero's picture for a level: evolving heroes get a new one at every level.
 function heroIconKey(h, level = h.level) {
   if (!h.icons || !h.icons.length) return h.emoji;
@@ -874,6 +909,7 @@ function renderSettings() {
       <label class="field"><span>Your name</span><input type="text" name="name" value="${esc(u.name)}" maxlength="40"></label>
       <label class="field"><span>Username (to sign in)</span><input type="text" name="username" value="${esc(u.username)}" maxlength="32" autocapitalize="none" autocomplete="username"></label>
       <label class="field"><span>Time zone</span><select name="tz">${tzOptions(u.tz)}</select></label>
+      <label class="field"><span>Hero versions</span><select name="gender"><option value="male"${u.gender!=='female'?' selected':''}>His (Indiana Jones, 007, Prince Charming)</option><option value="female"${u.gender==='female'?' selected':''}>Hers (Lara Croft, Black Widow, Cinderella)</option></select></label>
       <div class="row"><label class="field grow"><span>Quiet from</span><input type="time" name="quiet_from" value="${esc(u.quiet_from)}"></label><label class="field grow"><span>Quiet until</span><input type="time" name="quiet_to" value="${esc(u.quiet_to)}"></label></div>
       <p class="small muted" style="margin-top:-6px">No check-ins during quiet hours.</p>
       <p class="err"></p><button class="btn primary block">Save profile</button></form>
@@ -962,6 +998,7 @@ function renderLogin() {
 }
 
 let joinPicks = [];
+let joinInfo = null;
 async function renderJoin(token) {
   tabs.hidden = true;
   app.innerHTML = `<div class="boot"><div class="boot-ring"></div></div>`;
@@ -972,6 +1009,7 @@ async function renderJoin(token) {
     return;
   }
   CATALOG = info.catalog;
+  joinInfo = info;
   if (info.kind === 'reset') {
     app.innerHTML = `<div class="auth fade-in"><img class="logo" src="icons/icon-192.png" alt=""><h1>New password</h1><p class="tag">For ${esc(info.name || info.username)} (@${esc(info.username)})</p>
       <form class="card" data-form="join" data-token="${esc(token)}" data-kind="reset">
@@ -984,7 +1022,9 @@ async function renderJoin(token) {
   app.innerHTML = `<div class="auth fade-in" style="max-width:560px"><img class="logo" src="icons/icon-192.png" alt=""><h1>Welcome, ${esc(info.name)}!</h1>
     <p class="tag">You've been invited to Hero Goals. Pick the heroes you want to level up.</p>
     <form data-form="join" data-token="${esc(token)}" data-kind="invite">
-      <div class="section" style="margin-top:0"><h2>1. Choose your heroes</h2><span class="small muted" id="pick-count">Pick up to 6</span></div>
+      <div class="section" style="margin-top:0"><h2>1. Choose your heroes</h2><span class="small muted" id="pick-count">Pick up to 8</span></div>
+      <div class="seg" style="margin-bottom:12px"><button type="button" class="on" data-act="join-gender" data-g="male">His versions</button><button type="button" data-act="join-gender" data-g="female">Her versions</button></div>
+      <input type="hidden" name="gender" value="male">
       <div id="join-gallery">${gallerySheet(true, joinPicks)}</div>
       <div class="section"><h2>2. Your login</h2></div>
       <div class="card">
@@ -1015,6 +1055,7 @@ function renderWelcome() {
     <form class="card" data-form="welcome">
       <label class="field"><span>What should we call you?</span><input type="text" name="name" value="${esc(S.user.name)}" maxlength="40"></label>
       <label class="field"><span>Time zone</span><select name="tz">${tzOptions(tz)}</select></label>
+      <label class="field"><span>Hero versions</span><select name="gender"><option value="male"${S.user.gender!=='female'?' selected':''}>His (Indiana Jones, 007, Prince Charming)</option><option value="female"${S.user.gender==='female'?' selected':''}>Hers (Lara Croft, Black Widow, Cinderella)</option></select></label>
       <p class="err"></p><button class="btn primary block">Start my adventure</button></form></div>`;
   animateRings();
 }
@@ -1064,10 +1105,17 @@ const ACTS = {
   'gal-toggle': (el) => {
     const k = el.dataset.k;
     if (joinPicks.includes(k)) joinPicks = joinPicks.filter((x) => x !== k);
-    else if (joinPicks.length < 6) joinPicks.push(k);
-    else return toast('Up to 6 heroes to start. You can add more later.');
+    else if (joinPicks.length < 8) joinPicks.push(k);
+    else return toast('Up to 8 heroes to start. You can add more later.');
     el.classList.toggle('on', joinPicks.includes(k));
-    $('#pick-count').textContent = `${joinPicks.length} of 6 picked`;
+    $('#pick-count').textContent = `${joinPicks.length} of 8 picked`;
+  },
+  'join-gender': (el) => {
+    const g = el.dataset.g;
+    CATALOG = g === 'female' && joinInfo.catalog_f ? joinInfo.catalog_f : joinInfo.catalog;
+    el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));
+    $('input[name=gender]', el.closest('form')).value = g;
+    $('#join-gallery').innerHTML = gallerySheet(true, joinPicks);
   },
   'hero-remove': (el) => sheet(`<h2>Retire this hero?</h2><p class="muted">Its meter goes away. Your XP stays in your categories, so you can bring the hero back later at the same level.</p>
     <div class="actions"><button class="btn" data-close>Keep</button><button class="btn danger" data-act="hero-remove-yes" data-id="${el.dataset.id}">Retire</button></div>`),
@@ -1151,7 +1199,7 @@ const FORMS = {
       if (!joinPicks.length) throw new Error('Pick at least one hero.');
       let tz = 'America/Denver';
       try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (e) { /* keep */ }
-      await api('invite_accept', { token: f.dataset.token, username: d.username, password: d.password, name: d.name, heroes: joinPicks, tz });
+      await api('invite_accept', { token: f.dataset.token, username: d.username, password: d.password, name: d.name, heroes: joinPicks, tz, gender: d.gender });
     } else {
       await api('invite_accept', { token: f.dataset.token, password: d.password });
     }
@@ -1166,7 +1214,8 @@ const FORMS = {
     if (f.dataset.first) { await loadState(); render(); } else f.reset();
   },
   async welcome(f, d) {
-    await api('settings_save', { name: d.name, tz: d.tz });
+    await api('settings_save', { name: d.name, tz: d.tz, gender: d.gender });
+    await loadState();
     render();
     setTimeout(() => sheet(`<h2>Turn on check-ins?</h2><p class="muted">Hero Goals checks in with a quote and asks how your goals are going. ${isIOS() && !isStandalone() ? 'On iPhone, first add this app to your Home Screen (Share › Add to Home Screen) and open it from there.' : ''}</p>
       <div class="actions"><button class="btn" data-close>Later</button>${pushSupported() ? '<button class="btn primary" data-act="push-on" data-close>Turn on</button>' : ''}</div>`), 400);
@@ -1174,6 +1223,7 @@ const FORMS = {
   async settings(f, d) {
     await api('settings_save', d);
     toast('Saved');
+    await loadState();
     renderSettings();
   },
   async goal(f, d) {

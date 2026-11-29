@@ -50,9 +50,13 @@ eq('not quiet at 07:00', gt_in_quiet($u, $d->setTime(7, 0)), false);
 // A person, a goal, streaks, XP and hero levels
 gt_ensure_owner();
 $user = gt_one('SELECT * FROM users WHERE id = 1');
-eq('owner gets 6 main categories', (int)gt_val('SELECT COUNT(*) FROM categories WHERE user_id = 1 AND parent_id IS NULL'), 6);
+eq('owner gets 7 main categories', (int)gt_val('SELECT COUNT(*) FROM categories WHERE user_id = 1 AND parent_id IS NULL'), 7);
 eq('Connection has 3 sub-categories', (int)gt_val("SELECT COUNT(*) FROM categories c JOIN categories p ON p.id = c.parent_id WHERE p.name = 'Connection'"), 3);
-eq('owner gets 6 heroes', (int)gt_val('SELECT COUNT(*) FROM heroes WHERE user_id = 1'), 6);
+eq('owner gets 7 heroes', (int)gt_val('SELECT COUNT(*) FROM heroes WHERE user_id = 1'), 7);
+$hon = gt_hero_catalog()['honor'];
+eq('Gladiator is the top Honor rank', end($hon['ranks']), 'General Maximus, the Gladiator');
+eq('Female catalog swaps Indy for Lara', gt_hero_catalog_for('female')['indy']['name'], 'Lara Croft');
+eq('Female catalog swaps Bond for Black Widow', gt_hero_catalog_for('female')['bond']['name'], 'Black Widow');
 $phys = (int)gt_val("SELECT id FROM categories WHERE name = 'Physical'");
 gt_exec('INSERT INTO goals (user_id, category_id, title, cadence, points, created_at) VALUES (1, ?, ?, ?, 10, ?)', [$phys, 'Run', 'daily', '2020-01-01']);
 $gid = (int)db()->lastInsertId();

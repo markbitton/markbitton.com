@@ -306,6 +306,7 @@ function gt_state($u) {
             'id' => $uid, 'name' => $u['name'], 'username' => $u['username'], 'is_owner' => (int)$u['is_owner'],
             'tz' => $u['tz'], 'quiet_from' => $u['quiet_from'], 'quiet_to' => $u['quiet_to'],
             'must_change' => (int)$u['must_change'], 'onboarded' => (int)$u['onboarded'],
+            'gender' => (string)($u['gender'] ?? ''),
         ],
         'today' => $today, 'weekday' => (int)$now->format('w'), 'now' => $now->format('c'),
         'categories' => $catOut, 'goals' => $goalOut, 'heroes' => $heroOut, 'history' => $history,

@@ -85,7 +85,7 @@ try {
     case 'invite_info':
         $t = gt_find_token($in['token'] ?? '');
         if (!$t) gt_fail('This link has expired or was already used. Ask for a new one.', 404);
-        out(['name' => $t['name'], 'kind' => $t['kind'], 'username' => $t['username'], 'catalog' => gt_hero_catalog()]);
+        out(['name' => $t['name'], 'kind' => $t['kind'], 'username' => $t['username'], 'catalog' => gt_hero_catalog_for('male'), 'catalog_f' => gt_hero_catalog_for('female')]);
 
     case 'invite_accept':
         gt_rate_check();
@@ -99,7 +99,8 @@ try {
             check_username($username, $uid);
             $name = str_in($in, 'name', 40) ?: $t['name'];
             $tz = gt_valid_tz($in['tz'] ?? '') ? $in['tz'] : GT_DEFAULT_TZ;
-            gt_exec('UPDATE users SET username = ?, name = ?, tz = ? WHERE id = ?', [$username, $name, $tz, $uid]);
+            $gender = in_array($in['gender'] ?? '', ['male', 'female'], true) ? $in['gender'] : '';
+            gt_exec('UPDATE users SET username = ?, name = ?, tz = ?, gender = ? WHERE id = ?', [$username, $name, $tz, $gender, $uid]);
             $keys = array_values(array_intersect((array)($in['heroes'] ?? []), array_keys(gt_hero_catalog())));
             gt_setup_user($uid, $keys ?: gt_default_heroes());
         }
@@ -115,7 +116,7 @@ try {
         // Backup for the cron job: if check-ins haven't run lately, run them now.
         if (time() - (int)gt_meta('remind_last_run') > 900) gt_run_reminders();
         $s = gt_state(gt_current_user());
-        $s['catalog'] = gt_hero_catalog();
+        $s['catalog'] = gt_hero_catalog_for((string)(gt_current_user()['gender'] ?? ''));
         out($s);
 
     case 'checkin_queue':
@@ -237,7 +238,7 @@ try {
             gt_exec('UPDATE heroes SET name=?, meter=?, emoji=?, color=?, color2=?, tagline=?, ranks=? WHERE id=?', array_merge($vals, [$hid]));
             // Evolving pictures: on for gallery heroes unless switched off.
             $preset = gt_val('SELECT preset FROM heroes WHERE id = ?', [$hid]);
-            $cat = $preset ? (gt_hero_catalog()[$preset] ?? null) : null;
+            $cat = $preset ? (gt_hero_catalog_for((string)$u['gender'])[$preset] ?? null) : null;
             $icons = $cat && !empty($in['evolve']) ? json_encode($cat['icons'], JSON_UNESCAPED_UNICODE) : null;
             gt_exec('UPDATE heroes SET icons = ? WHERE id = ?', [$icons, $hid]);
         } else {
@@ -301,8 +302,10 @@ try {
         $username = str_in($in, 'username', 32) ?: $u['username'];
         if (strtolower($username) !== strtolower((string)$u['username'])) check_username($username, (int)$u['id']);
         $tz = gt_valid_tz($in['tz'] ?? '') ? $in['tz'] : $u['tz'];
-        gt_exec('UPDATE users SET name=?, username=?, tz=?, quiet_from=?, quiet_to=?, onboarded=1 WHERE id=?',
-            [$name, $username, $tz, hm_in($in['quiet_from'] ?? '', $u['quiet_from']), hm_in($in['quiet_to'] ?? '', $u['quiet_to']), $u['id']]);
+        $gender = array_key_exists('gender', $in) ? (in_array($in['gender'], ['male', 'female'], true) ? $in['gender'] : '') : $u['gender'];
+        gt_exec('UPDATE users SET name=?, username=?, tz=?, quiet_from=?, quiet_to=?, gender=?, onboarded=1 WHERE id=?',
+            [$name, $username, $tz, hm_in($in['quiet_from'] ?? '', $u['quiet_from']), hm_in($in['quiet_to'] ?? '', $u['quiet_to']), $gender, $u['id']]);
+        if ($gender !== $u['gender']) gt_apply_gender((int)$u['id']);
         out(['state' => gt_state(gt_one('SELECT * FROM users WHERE id = ?', [$u['id']]))]);
 
     case 'password':

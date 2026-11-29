@@ -62,6 +62,7 @@ function gt_schema(PDO $pdo) {
     if ($ver === 2) { gt_migrate_3($pdo); $ver = 3; }
     if ($ver === 3) { gt_migrate_4($pdo); $ver = 4; }
     if ($ver === 4) { gt_migrate_5($pdo); $ver = 5; }
+    if ($ver === 5) { gt_migrate_6($pdo); $ver = 6; }
     if ($ver >= 1) return;
     $pdo->exec('PRAGMA journal_mode = WAL');
     $pdo->exec("
@@ -73,6 +74,7 @@ function gt_schema(PDO $pdo) {
         is_owner INTEGER NOT NULL DEFAULT 0,
         active INTEGER NOT NULL DEFAULT 1,
         must_change INTEGER NOT NULL DEFAULT 0,
+        gender TEXT NOT NULL DEFAULT '',
         tz TEXT NOT NULL DEFAULT '" . GT_DEFAULT_TZ . "',
         quiet_from TEXT NOT NULL DEFAULT '22:00',
         quiet_to TEXT NOT NULL DEFAULT '07:00',
@@ -188,7 +190,7 @@ function gt_schema(PDO $pdo) {
     CREATE TABLE IF NOT EXISTS attempts (ip TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
     ");
-    $pdo->exec('PRAGMA user_version = 5');
+    $pdo->exec('PRAGMA user_version = 6');
 }
 
 // v2: custom art for Bond (suit, car, pistol; no martini) and a Christus statue for Jesus.
@@ -199,6 +201,57 @@ function gt_migrate_2(PDO $pdo) {
     $pdo->prepare("UPDATE heroes SET ranks = ? WHERE preset = 'bond' AND ranks LIKE '%Shaken Not Stirred%'")->execute([json_encode($cat['bond']['ranks'])]);
     $pdo->prepare("UPDATE heroes SET emoji = ? WHERE preset = 'jesus' AND emoji = '✝️'")->execute([$cat['jesus']['emoji']]);
     $pdo->exec('PRAGMA user_version = 2');
+}
+
+// v6: Honor category and hero, his/hers hero versions, Santa = courage and
+// kindness, and the Good Samaritan without the donkey.
+function gt_migrate_6(PDO $pdo) {
+    $cols = array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(), 'name');
+    if (!in_array('gender', $cols, true)) $pdo->exec("ALTER TABLE users ADD COLUMN gender TEXT NOT NULL DEFAULT ''");
+    $pdo->exec('PRAGMA user_version = 6');
+    $cat = gt_hero_catalog();
+    foreach ($pdo->query('SELECT id FROM users')->fetchAll() as $u) {
+        $uid = (int)$u['id'];
+        $st = $pdo->prepare("SELECT id FROM categories WHERE user_id = ? AND lower(name) = 'honor'");
+        $st->execute([$uid]);
+        $honor = $st->fetchColumn();
+        $hasCats = $pdo->prepare('SELECT COUNT(*) FROM categories WHERE user_id = ?');
+        $hasCats->execute([$uid]);
+        if (!$honor && $hasCats->fetchColumn()) {
+            $pdo->prepare("INSERT INTO categories (user_id, name, emoji, color, reminder, sort) VALUES (?, 'Honor', '⚔️', '#d4a64a', ?, 99)")
+                ->execute([$uid, json_encode(gt_default_reminder())]);
+            $honor = (int)$pdo->lastInsertId();
+        }
+        $st = $pdo->prepare("SELECT 1 FROM heroes WHERE user_id = ? AND preset = 'honor'");
+        $st->execute([$uid]);
+        if ($honor && !$st->fetchColumn()) gt_add_preset_hero($uid, 'honor');
+        if ($honor) {
+            foreach ($pdo->query("SELECT id FROM heroes WHERE preset = 'santa' AND user_id = $uid")->fetchAll() as $h) {
+                $pdo->prepare('INSERT OR IGNORE INTO hero_mix (hero_id, category_id, pct) VALUES (?, ?, 25)')->execute([$h['id'], $honor]);
+            }
+        }
+    }
+    $s = $cat['santa'];
+    $pdo->prepare("UPDATE heroes SET ranks = ?, tagline = ? WHERE preset = 'santa' AND name = 'Santa Claus'")->execute([json_encode($s['ranks']), $s['tagline']]);
+    $pdo->prepare("UPDATE heroes SET icons = ? WHERE preset = 'santa' AND icons IS NOT NULL")->execute([json_encode($s['icons'], JSON_UNESCAPED_UNICODE)]);
+    $pdo->prepare("UPDATE heroes SET icons = ? WHERE preset = 'jesus' AND icons IS NOT NULL")->execute([json_encode($cat['jesus']['icons'], JSON_UNESCAPED_UNICODE)]);
+}
+
+// Switch someone's gallery heroes to the his or hers version (heroes they
+// renamed themselves are left alone).
+function gt_apply_gender($uid) {
+    $u = gt_one('SELECT gender FROM users WHERE id = ?', [$uid]);
+    $mine = gt_hero_catalog_for($u['gender'] ?? '');
+    $his = gt_hero_catalog_for('male');
+    $hers = gt_hero_catalog_for('female');
+    foreach (gt_all('SELECT * FROM heroes WHERE user_id = ? AND preset IS NOT NULL', [$uid]) as $h) {
+        $k = $h['preset'];
+        if (!isset($mine[$k]) || $his[$k]['name'] === $hers[$k]['name'] && $his[$k]['ranks'] === $hers[$k]['ranks']) continue;
+        if (!in_array($h['name'], [$his[$k]['name'], $hers[$k]['name']], true)) continue;
+        $c = $mine[$k];
+        gt_exec('UPDATE heroes SET name = ?, meter = ?, emoji = ?, color = ?, color2 = ?, tagline = ?, ranks = ?, icons = CASE WHEN icons IS NULL THEN NULL ELSE ? END WHERE id = ?',
+            [$c['name'], $c['meter'], $c['emoji'], $c['color'], $c['color2'], $c['tagline'], json_encode($c['ranks']), json_encode($c['icons'], JSON_UNESCAPED_UNICODE), $h['id']]);
+    }
 }
 
 // v5: a broader, more playful path for the Jesus Meter.
@@ -286,7 +339,8 @@ function gt_setup_user($uid, $heroKeys = null) {
 }
 
 function gt_add_preset_hero($uid, $key) {
-    $cat = gt_hero_catalog()[$key] ?? null;
+    $gender = (string)gt_val('SELECT gender FROM users WHERE id = ?', [$uid]);
+    $cat = gt_hero_catalog_for($gender)[$key] ?? null;
     if (!$cat) gt_fail('Unknown hero.');
     $sort = (int)gt_val('SELECT COALESCE(MAX(sort), -1) + 1 FROM heroes WHERE user_id = ?', [$uid]);
     db()->prepare('INSERT INTO heroes (user_id, preset, name, meter, emoji, icon, color, color2, tagline, ranks, icons, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')

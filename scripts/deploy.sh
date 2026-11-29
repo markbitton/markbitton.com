@@ -157,7 +157,7 @@ else
     fi
     uapi Fileman save_file_content --data-urlencode "dir=$DOCROOT" --data-urlencode "file=$HOME_FILE" \
       --data-urlencode "content@$tmpd/index.html" >/dev/null
-    say "Homepage footer now links to /loan/"
+    say "Homepage footer now links to /loan/ and Hero Goals"
   else
     echo "::warning::Couldn't add the homepage link (see above)."
   fi
