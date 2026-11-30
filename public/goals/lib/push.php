@@ -112,6 +112,8 @@ function gt_push_send($sub, $payload, $ttl = 6 * 3600) {
 
 // Push to every device a person has turned notifications on for.
 function gt_push_user($uid, $payload) {
+    // Big picture in the notification: the person's own app icon (Nathan or Lara).
+    if (!isset($payload['icon'])) $payload['icon'] = gt_val('SELECT gender FROM users WHERE id = ?', [$uid]) === 'female' ? 'icons/f/icon-192.png' : 'icons/icon-192.png';
     $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $ok = 0;
     foreach (gt_all('SELECT * FROM push_subs WHERE user_id = ?', [$uid]) as $s) {

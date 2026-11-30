@@ -1,6 +1,6 @@
 // Goal Hero service worker: offline shell + check-in notifications.
-const VERSION = 'hero-goals-v29';
-const SHELL = ['./', 'index.html', 'app.css?v=27', 'app.js?v=27', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const VERSION = 'hero-goals-v30';
+const SHELL = ['./', 'index.html', 'app.css?v=30', 'app.js?v=30', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/badge-96.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -35,8 +35,8 @@ self.addEventListener('push', (e) => {
   const title = d.title || 'Time to check in';
   const opts = {
     body: d.body || 'How are your goals going?',
-    icon: 'icons/icon-192.png',
-    badge: 'icons/icon-192.png',
+    icon: d.icon || 'icons/icon-192.png',
+    badge: 'icons/badge-96.png',
     tag: d.tag || 'checkin',
     renotify: true,
     data: { url: d.url || './#/checkin' },
