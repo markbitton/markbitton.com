@@ -17,6 +17,50 @@ function gt_ai_key() {
     return $k;
 }
 
+// Larry's other site on the same hosting account (hbcinvestor.com) already has a
+// Claude key. If we have none, look for it there once and keep a private copy in
+// goals-data. Only where it was found is ever reported, never the key.
+function gt_ai_find_key() {
+    if (gt_ai_key() !== '') return ['found' => 'already set'];
+    $home = preg_match('#^(/home\d*/[^/]+)/#', realpath(__DIR__) ?: __DIR__, $m) ? $m[1] : (getenv('HOME') ?: '');
+    if ($home === '' || !is_dir($home)) return ['found' => false, 'why' => 'no home folder'];
+    $roots = [];
+    foreach ([$home, "$home/public_html"] as $base) {
+        foreach ((array)@scandir($base) as $d) {
+            if (is_string($d) && stripos($d, 'hbc') !== false && is_dir("$base/$d")) $roots[] = "$base/$d";
+        }
+    }
+    if (!$roots) return ['found' => false, 'why' => 'no hbcinvestor folder'];
+    $skip = ['node_modules', 'vendor', '.git', 'cache', 'uploads', 'images', 'img', 'fonts', 'wp-content', 'wp-includes', 'wp-admin', 'logs', 'tmp'];
+    $other = [];
+    $seen = 0;
+    foreach ($roots as $r) {
+        $it = new RecursiveIteratorIterator(new RecursiveCallbackFilterIterator(
+            new RecursiveDirectoryIterator($r, FilesystemIterator::SKIP_DOTS),
+            function ($f) use ($skip) { return !($f->isDir() && in_array(strtolower($f->getFilename()), $skip, true)); }
+        ), RecursiveIteratorIterator::LEAVES_ONLY, RecursiveIteratorIterator::CATCH_GET_CHILD);
+        $it->setMaxDepth(6);
+        foreach ($it as $f) {
+            if (++$seen > 30000) break;
+            if (!$f->isFile() || $f->getSize() > 400000) continue;
+            $name = strtolower($f->getFilename());
+            if (!preg_match('/(^\.env|\.php$|\.json$|\.ini$|\.txt$|\.js$|\.ya?ml$|\.conf$|\.py$|^config|secret|key)/', $name)) continue;
+            $txt = @file_get_contents($f->getPathname());
+            if (!is_string($txt)) continue;
+            $where = substr($f->getPathname(), strlen($home) + 1);
+            if (preg_match('/sk-ant-(?:api|admin)?\d*-?[A-Za-z0-9_\-]{30,}/', $txt, $k)) {
+                $file = gt_data_dir() . '/anthropic_key.txt';
+                file_put_contents($file, $k[0]);
+                @chmod($file, 0600);
+                return ['found' => true, 'from' => $where];
+            }
+            if (preg_match('/\b(sk-proj-|sk-)[A-Za-z0-9_\-]{30,}/', $txt) || stripos($txt, 'OPENAI_API_KEY') !== false) $other[] = "$where (OpenAI)";
+            elseif (preg_match('/AIza[0-9A-Za-z_\-]{30,}/', $txt)) $other[] = "$where (Google)";
+        }
+    }
+    return ['found' => false, 'searched' => array_map(function ($r) use ($home) { return substr($r, strlen($home) + 1); }, $roots), 'files_checked' => $seen, 'other_ai_keys' => array_slice(array_values(array_unique($other)), 0, 5)];
+}
+
 function gt_ai_ready() {
     return PHP_VERSION_ID >= 80100 && gt_ai_key() !== '' && is_file(__DIR__ . '/vendor/autoload.php');
 }

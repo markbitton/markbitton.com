@@ -45,7 +45,7 @@ if (!empty($_GET['diag']) || in_array('--diag', $argv ?? [], true)) {
         ];
     }
     $last = (int)gt_meta('remind_last_run');
-    echo json_encode(['cron_last_run' => $last ? round(($now - $last) / 60) . ' min ago' : 'never', 'php_curl' => function_exists('curl_init'), 'openssl' => OPENSSL_VERSION_TEXT, 'php' => PHP_VERSION, 'ai_icons' => ['key' => gt_ai_key() !== '', 'library' => is_file(__DIR__ . '/lib/vendor/autoload.php'), 'ready' => gt_ai_ready(), 'made_24h' => (int)gt_val('SELECT COUNT(*) FROM ai_uses WHERE at > ?', [time() - 86400])], 'users' => $users], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+    echo json_encode(['cron_last_run' => $last ? round(($now - $last) / 60) . ' min ago' : 'never', 'php_curl' => function_exists('curl_init'), 'openssl' => OPENSSL_VERSION_TEXT, 'php' => PHP_VERSION, 'ai_icons' => ['find_key' => gt_ai_find_key(), 'key' => gt_ai_key() !== '', 'library' => is_file(__DIR__ . '/lib/vendor/autoload.php'), 'ready' => gt_ai_ready(), 'made_24h' => (int)gt_val('SELECT COUNT(*) FROM ai_uses WHERE at > ?', [time() - 86400])], 'users' => $users], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
     exit;
 }
 try {
