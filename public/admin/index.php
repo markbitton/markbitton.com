@@ -33,7 +33,7 @@ foreach ($loans as $l) {
 }
 $today = today();
 
-page_head('Loan Center', true);
+page_head('Loans · Admin', true);
 ?>
 <main class="wrap">
   <?php $me = current_user(); if (!empty($me['must_change'])): ?>
@@ -43,7 +43,7 @@ page_head('Loan Center', true);
   <?php endif; ?>
   <div class="head">
     <h1>Loans</h1>
-    <p class="muted">Balances as of today, <?= h(nice_date($today)) ?>.</p>
+    <p class="muted">Balances as of today, <?= h(nice_date($today)) ?>. <a href="export.php">Export CSV</a></p>
   </div>
 
   <?php if (($counts['active'] ?? 0) > 0): ?>

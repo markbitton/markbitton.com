@@ -351,19 +351,25 @@ function kpi_page_head($title, $active, $views) {
        . '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">'
        . '<title>' . h($title) . '</title><link rel="icon" href="../images/favicon.svg" type="image/svg+xml">'
        . '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Inter:wght@400;500;600&display=swap">'
-       . '<link rel="stylesheet" href="app.css?v=2"><link rel="stylesheet" href="kpi.css?v=2"></head>'
-       . '<body class="kpi" data-view="' . h($active) . '"><header class="top"><div class="wrap kwrap top__in">'
-       . '<a class="brand" href="kpi.php"><span class="brand__mark">MB</span> KPI Center</a><nav><span class="seg">';
-    foreach ($views as $k => $label) {
-        $href = $k === 'sync' ? 'kpi-sync.php' : 'kpi.php?view=' . $k;
-        echo '<a href="' . h($href) . '" class="' . ($k === $active ? 'on' : '') . '">' . h($label) . '</a>';
+       . '<link rel="stylesheet" href="app.css?v=3"><link rel="stylesheet" href="kpi.css?v=3"></head>'
+       . '<body class="kpi" data-view="' . h($active) . '">' . admin_nav();
+    if ($active !== 'sync') {
+        echo '<div class="wrap kwrap subnav"><span class="seg">';
+        foreach ($views as $k => $label) echo '<a href="kpi.php?view=' . h($k) . '" class="' . ($k === $active ? 'on' : '') . '">' . h($label) . '</a>';
+        echo '</span></div>';
     }
-    echo '</span><a href="kpi-sync.php" class="' . ($active === 'sync' ? 'on' : '') . '">Connections</a><a href="index.php">Loan Center</a>'
-       . '<form method="post" action="logout.php" class="inline">' . csrf_field() . '<button class="link">Sign out</button></form></nav></div></header>';
 }
 function kpi_require_owner($next = 'kpi') {
     if (!lc_password_set()) redirect('setup.php');
     if (!lc_logged_in()) redirect('login.php?next=' . $next);
-    if (empty(current_user()['is_owner'])) { http_response_code(403); lc_fail('The KPI Center is only open to the account owner.'); }
+    $u = current_user();
+    if (kpi_allowed($u)) return;
+    http_response_code(403);
+    page_head('KPI Center', true);
+    echo '<main class="wrap narrow"><div class="card stack"><h2>KPI Center</h2>'
+       . '<p>The owner has turned off the KPI Center for your login (' . h($u['email'] ?: $u['name']) . '). You can still use the Loans section.</p>'
+       . '<p class="small"><a href="index.php">Go to Loans</a></p></div></main>';
+    page_foot();
+    exit;
 }
 const KPI_VIEWS = ['progress' => 'Progress report', 'overview' => 'Overview', 'business' => 'By business', 'scorecard' => 'Scorecard'];

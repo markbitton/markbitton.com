@@ -101,6 +101,8 @@ function db() {
         last_login TEXT
     )');
     $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(lower(email))');
+    $ucols = array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(), 'name');
+    if (!in_array('kpi_off', $ucols, true)) $pdo->exec('ALTER TABLE users ADD COLUMN kpi_off INTEGER NOT NULL DEFAULT 0');
     $pdo->exec('CREATE TABLE IF NOT EXISTS tokens (
         hash TEXT PRIMARY KEY,
         kind TEXT NOT NULL,
@@ -203,6 +205,27 @@ function require_login() {
     if (!lc_password_set()) { header('Location: setup.php'); exit; }
     if (!lc_logged_in()) { header('Location: login.php'); exit; }
 }
+// The KPI Center is part of the same admin area as the loans: every admin can
+// open it unless the owner has turned it off for them.
+function kpi_allowed($u) { return $u && (!empty($u['is_owner']) || empty($u['kpi_off'])); }
+
+// One top bar for the whole admin area (KPI Center, loans, settings).
+function admin_nav() {
+    $u = current_user();
+    $here = basename($_SERVER['SCRIPT_NAME'] ?? '');
+    $links = [];
+    if (kpi_allowed($u)) $links['kpi.php'] = 'KPI Center';
+    $links['index.php'] = 'Loans';
+    if (kpi_allowed($u)) $links['kpi-sync.php'] = 'Connections';
+    if (!empty($u['is_owner'])) $links['admins.php'] = 'Admins';
+    $links['password.php'] = 'Account';
+    $group = ['loan.php' => 'index.php', 'note.php' => 'index.php', 'export.php' => 'index.php'];
+    $here = $group[$here] ?? $here;
+    $out = '<header class="top"><div class="wrap top__in"><a class="brand" href="' . (kpi_allowed($u) ? 'kpi.php' : 'index.php') . '"><span class="brand__mark">MB</span> Admin</a><nav>';
+    foreach ($links as $href => $label) $out .= '<a href="' . $href . '"' . ($href === $here ? ' class="on"' : '') . '>' . $label . '</a>';
+    return $out . '<form method="post" action="logout.php" class="inline">' . csrf_field() . '<button class="link">Sign out</button></form></nav></div></header>';
+}
+
 function require_owner() {
     require_login();
     if (empty(current_user()['is_owner'])) { http_response_code(403); lc_fail('Only the account owner can manage admins.'); }
@@ -363,15 +386,9 @@ function page_head($title, $nav = false, $assets = '') {
        . '<title>' . h($title) . '</title>'
        . '<link rel="icon" href="../images/favicon.svg" type="image/svg+xml">'
        . '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Inter:wght@400;500;600&display=swap">'
-       . '<link rel="stylesheet" href="' . $assets . 'app.css?v=2"></head><body>';
+       . '<link rel="stylesheet" href="' . $assets . 'app.css?v=3"></head><body>';
     if ($nav) {
-        echo '<header class="top"><div class="wrap top__in">'
-           . '<a class="brand" href="index.php"><span class="brand__mark">MB</span> Loan Center</a>'
-           . '<nav><a href="index.php">Loans</a><a href="export.php">Export CSV</a>'
-           . (!empty(current_user()['is_owner']) ? '<a href="admins.php">Admins</a><a href="kpi.php">KPI Center</a>' : '')
-           . '<a href="password.php">Account</a>'
-           . '<form method="post" action="logout.php" class="inline">' . csrf_field() . '<button class="link">Sign out</button></form></nav>'
-           . '</div></header>';
+        echo admin_nav();
         $f = flash();
         if ($f) echo '<div class="wrap"><p class="flash flash--' . h($f[0]) . '">' . h($f[1]) . '</p></div>';
     }

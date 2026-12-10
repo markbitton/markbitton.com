@@ -51,6 +51,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash(($ok ? 'Sent to ' . $target['email'] . '.' : "Couldn't send the email.") . ' The link is below if you want to send it yourself.', $ok ? 'ok' : 'warn');
             $_SESSION['last_link'] = [$target['email'], $link];
             redirect('admins.php');
+        } elseif ($a === 'kpi') {
+            $on = post('on') === '1' ? 1 : 0;
+            db()->prepare('UPDATE users SET kpi_off = ? WHERE id = ?')->execute([$on ? 0 : 1, $target['id']]);
+            flash($target['name'] . ($on ? ' can now open the KPI Center.' : ' can no longer open the KPI Center.'));
+            redirect('admins.php');
         } elseif ($a === 'remove') {
             db()->prepare('UPDATE users SET active = 0, pw_ver = pw_ver + 1 WHERE id = ?')->execute([$target['id']]);
             db()->prepare('DELETE FROM tokens WHERE user_id = ?')->execute([$target['id']]);
@@ -74,16 +79,19 @@ page_head('Admins · Loan Center', true);
   <?php endif; ?>
   <div class="card">
     <h2>Admins</h2>
-    <p class="muted small">Admins can see and change every loan. Only you (the owner) can add or remove admins.</p>
+    <p class="muted small">Admins can see and change every loan, and see the KPI Center unless you turn it off for them. Only you (the owner) can add or remove admins.</p>
     <table class="admins">
       <?php foreach ($users as $u): ?>
       <tr>
-        <td><strong><?= h($u['name'] ?: '—') ?></strong><?= $u['is_owner'] ? ' <span class="tag tag--share">Owner</span>' : '' ?><br>
+        <td><strong><?= h($u['name'] ?: '—') ?></strong><?= $u['is_owner'] ? ' <span class="tag tag--share">Owner</span>' : '' ?><?= !$u['is_owner'] && $u['kpi_off'] ? ' <span class="tag tag--late">No KPI Center</span>' : '' ?><br>
           <small class="muted"><?= h($u['email'] ?: 'no email yet') ?><?= !$u['hash'] ? ' · invite not accepted yet' : ($u['last_login'] ? ' · last sign-in ' . h(nice_date(substr($u['last_login'], 0, 10))) : '') ?></small></td>
         <td class="r">
           <?php if (!$u['is_owner']): ?>
           <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>"><input type="hidden" name="action" value="resend">
             <button class="link"><?= $u['hash'] ? 'Send reset link' : 'Resend invite' ?></button></form>
+          &nbsp;
+          <form method="post" class="inline"<?= $u['kpi_off'] ? ' data-confirm="Let ' . h($u['name']) . ' see the KPI Center? It shows every business\'s financial numbers."' : '' ?>><?= csrf_field() ?><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>"><input type="hidden" name="action" value="kpi"><input type="hidden" name="on" value="<?= $u['kpi_off'] ? '1' : '0' ?>">
+            <button class="link"><?= $u['kpi_off'] ? 'Turn on KPI Center' : 'Turn off KPI Center' ?></button></form>
           &nbsp;
           <form method="post" class="inline" data-confirm="Remove <?= h($u['name']) ?>? They'll be signed out right away."><?= csrf_field() ?><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>"><input type="hidden" name="action" value="remove">
             <button class="link danger">Remove</button></form>

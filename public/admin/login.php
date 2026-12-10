@@ -2,8 +2,8 @@
 require __DIR__ . '/lib/bootstrap.php';
 if (!lc_password_set()) redirect('setup.php');
 // Only known pages, so the link can't send anyone elsewhere.
-$next = ['kpi' => 'kpi.php', 'kpi-sync' => 'kpi-sync.php'][is_string($_GET['next'] ?? null) ? $_GET['next'] : ''] ?? 'index.php';
-if (lc_logged_in()) redirect($next);
+$next = ['kpi' => 'kpi.php', 'kpi-sync' => 'kpi-sync.php', 'loans' => 'index.php'][is_string($_GET['next'] ?? null) ? $_GET['next'] : ''] ?? 'kpi.php';
+if (lc_logged_in()) redirect(kpi_allowed(current_user()) ? $next : 'index.php');
 $err = '';
 $email = post('email');
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -27,18 +27,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 db()->prepare('UPDATE users SET hash = ? WHERE id = ?')->execute([password_hash(post('password'), PASSWORD_DEFAULT), $u['id']]);
             }
             lc_sign_in($u);
-            redirect($next);
+            redirect(kpi_allowed($u) ? $next : 'index.php');
         }
         lc_throttle_fail();
         usleep(300000);
         $err = 'Wrong email or password.';
     }
 }
-page_head('Sign in · Loan Center');
+page_head('Sign in · Admin');
 ?>
 <main class="wrap narrow">
   <form method="post" class="card stack">
-    <h1><span class="brand__mark">MB</span> <?= $next === 'index.php' ? 'Loan Center' : 'KPI Center' ?></h1>
+    <h1><span class="brand__mark">MB</span> Admin</h1>
     <?php if ($err): ?><p class="err"><?= h($err) ?></p><?php endif; ?>
     <?= csrf_field() ?>
     <label>Email or username<input type="text" name="email" value="<?= h($email) ?>" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus></label>
