@@ -218,6 +218,9 @@ case "$c" in 200|302|303) ;; *) fail "The Loan Center didn't answer as expected 
 c=$(code "https://$SITE_DOMAIN/admin/kpi.php")
 echo "admin/kpi.php (signed out) -> $c"
 case "$c" in 302|303) ;; *) fail "The KPI Center should send signed-out visitors to the sign-in page (got HTTP $c)." ;; esac
+c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST "https://$SITE_DOMAIN/kpi/sync.php" -d '{}' || echo 000)
+echo "kpi/sync.php (no key) -> $c"
+case "$c" in 401|429) ;; *) fail "KPI sync should refuse a request without a key (got HTTP $c)." ;; esac
 for p in admin/lib/config.php admin/data/loans.sqlite admin/data/auth.json; do
   c=$(code "https://$SITE_DOMAIN/$p")
   echo "$p -> $c"

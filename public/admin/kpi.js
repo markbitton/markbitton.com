@@ -156,10 +156,14 @@
   // ---------- shared pieces ----------
   function header() {
     var src = data.businesses.reduce(function (a, b) { return a + b.sources.length; }, 0);
-    return (data.sample ? '<p class="flash flash--warn sample">Sample data. These numbers are made up to show the layout; live sources get connected next.</p>' : '')
+    var ids = data.sample_ids || [], partial = data.sample && ids.length && ids.length < data.businesses.length;
+    var names = data.businesses.filter(function (b) { return b.sample; }).map(function (b) { return b.name; });
+    return (data.sample ? '<p class="flash flash--warn sample">' + (partial
+        ? esc(names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0]) + (names.length > 1 ? ' are' : ' is') + ' still showing made-up sample numbers until ' + (names.length > 1 ? 'they sync' : 'it syncs') + '. <a href="kpi-sync.php">Connections</a>'
+        : 'Sample data. These numbers are made up to show the layout until each business syncs. <a href="kpi-sync.php">Connections</a>') + '</p>' : '')
       + '<div class="khead"><div><h1>All businesses</h1>'
       + '<p class="muted">Last 30 days compared with the 30 days before. Updated <strong data-ago="' + esc(data.generated_at) + '">' + ago(data.generated_at) + '</strong>'
-      + (data.next_refresh ? ' · next refresh ' + clock(data.next_refresh) : '') + ' · ' + src + ' data sources</p></div>'
+      + (data.next_refresh ? ' · next refresh ' + clock(data.next_refresh) : '') + ' · ' + src + ' data sources · <a href="kpi-sync.php">Connections</a></p></div>'
       + '<button class="btn btn--sm btn--ghost" id="kpi-reload">Refresh now</button></div>';
   }
   function alerts() {
@@ -171,7 +175,8 @@
     }).join('') + '</div>';
   }
   function bizName(b) {
-    return '<span class="bname"><span class="dotc" data-s="background:' + COLORS[b.id] + '"></span>' + esc(b.name) + '</span>';
+    var tag = b.sample && data.sample_ids && data.sample_ids.length < data.businesses.length ? ' <span class="tag tag--sample">sample</span>' : '';
+    return '<span class="bname"><span class="dotc" data-s="background:' + COLORS[b.id] + '"></span>' + esc(b.name) + tag + '</span>';
   }
   function sourcesLine(b) {
     return '<p class="sources small muted">' + b.sources.map(function (s) {

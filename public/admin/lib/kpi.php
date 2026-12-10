@@ -5,15 +5,167 @@
 // day and write that file. Until it exists, the page shows SAMPLE data made
 // up here, so the repo (which is public) never holds a real number.
 
-const KPI_STALE_HOURS = 8; // warn when the live snapshot is older than this
+const KPI_STALE_HOURS = 8; // a business that hasn't synced in this long is flagged
 
+// The businesses the KPI Center knows. A sync can only update one of these.
+const KPI_BUSINESSES = [
+    'rentduck' => ['name' => 'Rent Duck', 'url' => 'https://rentduck.com', 'kind' => 'web'],
+    'atlas'    => ['name' => 'Atlas Adventurer', 'url' => 'https://atlasadventurer.com', 'kind' => 'web'],
+    'axiom'    => ['name' => 'Axiom Properties', 'url' => '', 'kind' => 'property'],
+    'hbc'      => ['name' => 'HBC Investor', 'url' => 'https://hbcinvestor.com', 'kind' => 'web'],
+];
+const KPI_UNITS = ['usd', 'int', 'pct', 'x', 'min', 'days'];
+const KPI_SECTIONS = ['financial', 'marketing', 'traffic'];
+const KPI_FEED_TYPES = ['distribution', 'document', 'capital_call', 'report', 'message', 'valuation', 'other'];
+
+function kpi_dir() {
+    $d = lc_dir() . '/kpi';
+    if (!is_dir($d)) @mkdir($d, 0700, true);
+    return $d;
+}
+function kpi_read($name) {
+    $f = kpi_dir() . '/' . $name;
+    if (!is_file($f)) return null;
+    $d = json_decode((string)file_get_contents($f), true);
+    return is_array($d) ? $d : null;
+}
+function kpi_write($name, $data) {
+    $f = kpi_dir() . '/' . $name;
+    $tmp = $f . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (file_put_contents($tmp, json_encode($data), LOCK_EX) === false) return false;
+    @chmod($tmp, 0600);
+    return rename($tmp, $f);
+}
+
+// What the page shows: each business's latest sync, or sample numbers for a
+// business that hasn't synced yet.
 function kpi_snapshot() {
-    $f = lc_dir() . '/kpi/snapshot.json';
-    if (is_file($f)) {
-        $d = json_decode((string)file_get_contents($f), true);
-        if (is_array($d) && !empty($d['businesses'])) { $d['sample'] = false; return $d; }
+    $sample = kpi_sample();
+    $out = ['businesses' => [], 'feed' => [], 'alerts' => [], 'sample' => true, 'sample_ids' => []];
+    $latest = 0; $live = 0;
+    foreach ($sample['businesses'] as $sb) {
+        $b = kpi_read('biz-' . $sb['id'] . '.json');
+        if (!$b) { $sb['sample'] = true; $out['businesses'][] = $sb; $out['sample_ids'][] = $sb['id']; continue; }
+        $live++;
+        $at = strtotime($b['received_at']);
+        $latest = max($latest, $at);
+        $stale = time() - $at > KPI_STALE_HOURS * 3600;
+        $b['sources'] = array_map(function ($n) use ($b, $stale) {
+            return ['name' => $n, 'status' => $stale ? 'error' : 'ok', 'at' => $b['received_at']];
+        }, $b['sources'] ?: ['Sync']);
+        if ($stale) $out['alerts'][] = ['level' => 'warn', 'biz' => $b['id'], 'text' => $b['name'] . ' hasn\'t synced since ' . date('M j, g:i A', $at) . '.'];
+        foreach ($b['sections'] as $ms) foreach ($ms as $m) {
+            if (isset($m['target']) && $m['target'] > 0 && $m['agg'] !== 'sum' && ($m['better'] === 'up' ? $m['value'] < $m['target'] : $m['value'] > $m['target'])) {
+                $out['alerts'][] = ['level' => 'warn', 'biz' => $b['id'], 'text' => $b['name'] . ': ' . $m['label'] . ' is off its target.'];
+            }
+        }
+        foreach ($b['alerts'] ?? [] as $a) $out['alerts'][] = $a + ['biz' => $b['id']];
+        if ($b['id'] === 'hbc') $out['feed'] = $b['feed'] ?? [];
+        unset($b['feed'], $b['alerts']);
+        $out['businesses'][] = $b;
     }
-    return kpi_sample();
+    if (!$live) return $sample;
+    if (!kpi_read('biz-hbc.json')) $out['feed'] = $sample['feed'];
+    $out['sample'] = count($out['sample_ids']) > 0;
+    $out['generated_at'] = date('c', $latest);
+    $out['refresh_hours'] = $sample['refresh_hours'];
+    return $out;
+}
+
+// ---------- Sync (businesses push their numbers here) ----------
+
+function kpi_num($v) { return is_int($v) || is_float($v) || (is_string($v) && is_numeric($v)); }
+function kpi_str($v, $max = 120) { return is_string($v) ? mb_substr(trim(preg_replace('/\s+/', ' ', $v)), 0, $max) : ''; }
+
+// Checks a sync payload and turns it into what the page reads.
+// Returns [business, errors].
+function kpi_normalize($id, $p) {
+    $e = [];
+    $info = KPI_BUSINESSES[$id];
+    $b = ['id' => $id, 'name' => $info['name'], 'url' => $info['url'], 'kind' => $info['kind'],
+          'blurb' => kpi_str($p['blurb'] ?? '', 100), 'sections' => [], 'sources' => []];
+    foreach (array_slice((array)($p['sources'] ?? []), 0, 10) as $s) if (kpi_str($s)) $b['sources'][] = kpi_str($s, 40);
+    $metrics = $p['metrics'] ?? null;
+    if (!is_array($metrics) || !$metrics) $e[] = 'metrics: send at least one metric.';
+    foreach ((array)$metrics as $i => $m) {
+        $w = "metrics[$i]";
+        if (!is_array($m)) { $e[] = "$w: must be an object."; continue; }
+        $sec = $m['section'] ?? '';
+        if (!in_array($sec, KPI_SECTIONS, true)) { $e[] = "$w.section: use financial, marketing or traffic."; continue; }
+        if ($sec === 'traffic' && $info['kind'] !== 'web') { $e[] = "$w: $info[name] has no site traffic section."; continue; }
+        $label = kpi_str($m['label'] ?? '', 60);
+        if ($label === '') { $e[] = "$w.label: required."; continue; }
+        $unit = $m['unit'] ?? 'int';
+        if (!in_array($unit, KPI_UNITS, true)) { $e[] = "$w.unit: use one of " . implode(', ', KPI_UNITS) . '.'; continue; }
+        $agg = $m['agg'] ?? 'sum';
+        if (!in_array($agg, ['sum', 'avg', 'last'], true)) { $e[] = "$w.agg: use sum, avg or last."; continue; }
+        $out = ['label' => $label, 'unit' => $unit, 'agg' => $agg, 'better' => ($m['better'] ?? 'up') === 'down' ? 'down' : 'up'];
+        if (!empty($m['key'])) $out['key'] = true;
+        if (isset($m['target']) && kpi_num($m['target'])) $out['target'] = (float)$m['target'];
+        if (isset($m['daily'])) {
+            // 60 days, oldest first: the page compares the last 30 with the 30 before.
+            $d = array_values(array_filter((array)$m['daily'], 'kpi_num'));
+            if (count($d) < 2 || count($d) > 400) { $e[] = "$w.daily: send 60 numbers, oldest first."; continue; }
+            $d = array_map('floatval', array_slice($d, -60));
+            $half = intdiv(count($d), 2);
+            $cur = array_slice($d, -min(30, count($d) - $half)); $prev = array_slice($d, 0, count($d) - count($cur));
+            $f = function ($a) use ($agg) { return $agg === 'sum' ? array_sum($a) : ($agg === 'avg' ? array_sum($a) / count($a) : end($a)); };
+            $out['value'] = round($f($cur), 2); $out['prev'] = round($f($prev), 2); $out['series'] = $cur;
+        } elseif (isset($m['value']) && kpi_num($m['value'])) {
+            $out['value'] = (float)$m['value'];
+            $out['prev'] = isset($m['prev']) && kpi_num($m['prev']) ? (float)$m['prev'] : null;
+            $s = array_values(array_filter((array)($m['series'] ?? []), 'kpi_num'));
+            $out['series'] = count($s) >= 2 ? array_map('floatval', array_slice($s, -60)) : [$out['prev'] ?? $out['value'], $out['value']];
+        } else { $e[] = "$w: send daily (60 numbers) or value (with prev)."; continue; }
+        $b['sections'][$sec][] = $out;
+    }
+    // Keep sections in a fixed order.
+    $b['sections'] = array_intersect_key(array_merge(array_fill_keys(KPI_SECTIONS, null), $b['sections']), $b['sections']);
+    if (isset($p['channels']) && is_array($p['channels'])) {
+        foreach (array_slice($p['channels'], 0, 8, true) as $k => $v) if (kpi_num($v) && kpi_str($k)) $b['channels'][kpi_str($k, 30)] = round((float)$v, 1);
+    }
+    if (isset($p['sites']) && is_array($p['sites'])) {
+        foreach (array_slice($p['sites'], 0, 50) as $i => $s) {
+            if (!is_array($s) || kpi_str($s['name'] ?? '') === '') { $e[] = "sites[$i].name: required."; continue; }
+            $b['sites'][] = ['name' => kpi_str($s['name'], 60), 'units' => (int)($s['units'] ?? 0), 'occ' => (float)($s['occupancy'] ?? $s['occ'] ?? 0),
+                'rent' => (float)($s['rent_30d'] ?? $s['rent'] ?? 0), 'late' => (float)($s['late_rent'] ?? $s['late'] ?? 0), 'open_wo' => (int)($s['open_work_orders'] ?? $s['open_wo'] ?? 0)];
+        }
+    }
+    if (isset($p['feed'])) {
+        if ($id !== 'hbc') $e[] = 'feed: only HBC Investor sends feed items.';
+        else foreach (array_slice((array)$p['feed'], 0, 200) as $i => $f) {
+            $w = "feed[$i]";
+            if (!is_array($f)) { $e[] = "$w: must be an object."; continue; }
+            $who = $f['who'] ?? '';
+            if (!in_array($who, ['Mark Bitton', 'MBREC'], true)) { $e[] = "$w.who: must be \"Mark Bitton\" or \"MBREC\"."; continue; }
+            $at = strtotime((string)($f['at'] ?? ''));
+            if (!$at || kpi_str($f['title'] ?? '') === '') { $e[] = "$w: needs at (a date) and title."; continue; }
+            $type = in_array($f['type'] ?? '', KPI_FEED_TYPES, true) ? $f['type'] : 'other';
+            $b['feed'][] = ['at' => date('c', $at), 'type' => $type, 'who' => $who, 'title' => kpi_str($f['title'], 100),
+                'detail' => kpi_str($f['detail'] ?? '', 140), 'amount' => isset($f['amount']) && kpi_num($f['amount']) ? (float)$f['amount'] : null];
+        }
+        if (!empty($b['feed'])) usort($b['feed'], function ($x, $y) { return strcmp($y['at'], $x['at']); });
+    }
+    foreach (array_slice((array)($p['alerts'] ?? []), 0, 5) as $a) {
+        if (is_array($a) && kpi_str($a['text'] ?? '')) $b['alerts'][] = ['level' => in_array($a['level'] ?? '', ['warn', 'info', 'good'], true) ? $a['level'] : 'info', 'text' => kpi_str($a['text'], 160)];
+    }
+    return [$b, $e];
+}
+
+// Sync keys: only a hash is kept. One key per business.
+function kpi_keys() { return kpi_read('keys.json') ?: []; }
+function kpi_new_key($id) {
+    $k = 'kpi_' . $id . '_' . bin2hex(random_bytes(20));
+    $keys = kpi_keys();
+    $keys[$id] = ['hash' => hash('sha256', $k), 'created_at' => date('c')];
+    kpi_write('keys.json', $keys);
+    return $k;
+}
+function kpi_key_business($k) {
+    if (!is_string($k) || !preg_match('/^kpi_([a-z]+)_[a-f0-9]{40}$/', $k, $m)) return null;
+    $keys = kpi_keys();
+    if (empty($keys[$m[1]]['hash']) || !hash_equals($keys[$m[1]]['hash'], hash('sha256', $k))) return null;
+    return isset(KPI_BUSINESSES[$m[1]]) ? $m[1] : null;
 }
 
 // ---------- Sample data ----------
@@ -191,3 +343,27 @@ function kpi_sample() {
         'alerts' => $alerts,
     ];
 }
+
+// ---------- Page chrome ----------
+function kpi_page_head($title, $active, $views) {
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'
+       . '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">'
+       . '<title>' . h($title) . '</title><link rel="icon" href="../images/favicon.svg" type="image/svg+xml">'
+       . '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Inter:wght@400;500;600&display=swap">'
+       . '<link rel="stylesheet" href="app.css?v=2"><link rel="stylesheet" href="kpi.css?v=2"></head>'
+       . '<body class="kpi" data-view="' . h($active) . '"><header class="top"><div class="wrap kwrap top__in">'
+       . '<a class="brand" href="kpi.php"><span class="brand__mark">MB</span> KPI Center</a><nav><span class="seg">';
+    foreach ($views as $k => $label) {
+        $href = $k === 'sync' ? 'kpi-sync.php' : 'kpi.php?view=' . $k;
+        echo '<a href="' . h($href) . '" class="' . ($k === $active ? 'on' : '') . '">' . h($label) . '</a>';
+    }
+    echo '</span><a href="kpi-sync.php" class="' . ($active === 'sync' ? 'on' : '') . '">Connections</a><a href="index.php">Loan Center</a>'
+       . '<form method="post" action="logout.php" class="inline">' . csrf_field() . '<button class="link">Sign out</button></form></nav></div></header>';
+}
+function kpi_require_owner($next = 'kpi') {
+    if (!lc_password_set()) redirect('setup.php');
+    if (!lc_logged_in()) redirect('login.php?next=' . $next);
+    if (empty(current_user()['is_owner'])) { http_response_code(403); lc_fail('The KPI Center is only open to the account owner.'); }
+}
+const KPI_VIEWS = ['progress' => 'Progress report', 'overview' => 'Overview', 'business' => 'By business', 'scorecard' => 'Scorecard'];

@@ -1,7 +1,7 @@
 <?php
 // KPI Center: the sample snapshot has the shape the page expects.
 require __DIR__ . '/../public/admin/lib/config.php';
-function lc_dir() { return sys_get_temp_dir() . '/kpi-test-' . getmypid(); }
+function lc_dir() { $d = sys_get_temp_dir() . '/kpi-test-' . getmypid(); if (!is_dir($d)) mkdir($d, 0700, true); return $d; }
 require __DIR__ . '/../public/admin/lib/kpi.php';
 
 $fail = 0;
@@ -21,6 +21,30 @@ foreach ($s['businesses'] as $b) {
 }
 check(kpi_snapshot() == $s, 'sample data is stable within a day');
 foreach ($s['feed'] as $f) check(in_array($f['who'], ['Mark Bitton', 'MBREC'], true), 'feed items are tied to Mark Bitton or MBREC');
+
+// Sync payloads
+[$b, $e] = kpi_normalize('rentduck', ['metrics' => [
+    ['section' => 'financial', 'label' => 'Revenue (30 days)', 'unit' => 'usd', 'agg' => 'sum', 'daily' => array_merge(array_fill(0, 30, 10), array_fill(0, 30, 20))],
+    ['section' => 'traffic', 'label' => 'Bounce rate', 'unit' => 'pct', 'agg' => 'avg', 'better' => 'down', 'value' => 40, 'prev' => 45],
+]]);
+check(!$e, 'a good payload has no errors: ' . implode('; ', $e));
+check($b['sections']['financial'][0]['value'] == 600 && $b['sections']['financial'][0]['prev'] == 300, 'daily values sum the last 30 days vs the 30 before');
+check(count($b['sections']['financial'][0]['series']) === 30, 'series is the last 30 days');
+check($b['sections']['traffic'][0]['better'] === 'down', 'better=down is kept');
+[, $e] = kpi_normalize('axiom', ['metrics' => [['section' => 'traffic', 'label' => 'Sessions', 'value' => 1]]]);
+check($e, 'a property business cannot send site traffic');
+[, $e] = kpi_normalize('rentduck', ['metrics' => [['section' => 'financial', 'label' => 'X', 'value' => 1]], 'feed' => []]);
+check($e, 'only HBC sends a feed');
+[$b, $e] = kpi_normalize('hbc', ['metrics' => [['section' => 'financial', 'label' => 'X', 'value' => 1]],
+    'feed' => [['at' => '2026-12-01', 'who' => 'MBREC', 'title' => 'Distribution', 'type' => 'distribution', 'amount' => 5]]]);
+check(!$e && count($b['feed']) === 1, 'HBC feed item for MBREC is accepted');
+[, $e] = kpi_normalize('hbc', ['metrics' => [['section' => 'financial', 'label' => 'X', 'value' => 1]],
+    'feed' => [['at' => '2026-12-01', 'who' => 'Someone Else', 'title' => 'Distribution']]]);
+check($e, 'feed items for anyone but Mark Bitton or MBREC are refused');
+$k = kpi_new_key('atlas');
+check(kpi_key_business($k) === 'atlas', 'a new key works for its business');
+check(kpi_key_business(str_replace('atlas', 'hbc', $k)) === null, 'a key cannot be used for another business');
+check(kpi_key_business(kpi_new_key('atlas') ? $k : '') === null, 'replacing a key turns the old one off');
 
 echo $fail ? "$fail failed\n" : "kpi ok\n";
 exit($fail ? 1 : 0);

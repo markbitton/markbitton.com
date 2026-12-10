@@ -168,3 +168,13 @@ table.scorecard tr.grp th .small { font-weight: 400; margin-left: 6px; }
   .seg a { padding: 5px 9px; }
   .dv__axis { font-size: .72rem; }
 }
+/* Connections */
+.kpi code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85em; }
+.keybox { border-color: var(--gold); }
+.keybox input { font-size: .9rem; }
+table.conn td { white-space: normal; vertical-align: middle; }
+table.conn form.inline + form.inline { margin-left: 10px; }
+.st { font-weight: 600; font-size: .85rem; }
+.st--good { color: #5fd474; } .st--bad { color: #f08a8a; } .st--muted { color: var(--muted); }
+.kpi .top nav > a.on { color: var(--text); }
+.tag--sample { background: rgba(242,198,109,.14); color: var(--amber); margin-left: 4px; }
