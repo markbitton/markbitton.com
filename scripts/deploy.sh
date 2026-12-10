@@ -215,6 +215,9 @@ code() { curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$1" || echo 000; 
 c=$(code "https://$SITE_DOMAIN/admin/login.php")
 echo "admin/login.php -> $c"
 case "$c" in 200|302|303) ;; *) fail "The Loan Center didn't answer as expected (HTTP $c)." ;; esac
+c=$(code "https://$SITE_DOMAIN/admin/kpi.php")
+echo "admin/kpi.php (signed out) -> $c"
+case "$c" in 302|303) ;; *) fail "The KPI Center should send signed-out visitors to the sign-in page (got HTTP $c)." ;; esac
 for p in admin/lib/config.php admin/data/loans.sqlite admin/data/auth.json; do
   c=$(code "https://$SITE_DOMAIN/$p")
   echo "$p -> $c"

@@ -1,7 +1,9 @@
 <?php
 require __DIR__ . '/lib/bootstrap.php';
 if (!lc_password_set()) redirect('setup.php');
-if (lc_logged_in()) redirect('index.php');
+// Only known pages, so the link can't send anyone elsewhere.
+$next = ($_GET['next'] ?? '') === 'kpi' ? 'kpi.php' : 'index.php';
+if (lc_logged_in()) redirect($next);
 $err = '';
 $email = post('email');
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -25,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 db()->prepare('UPDATE users SET hash = ? WHERE id = ?')->execute([password_hash(post('password'), PASSWORD_DEFAULT), $u['id']]);
             }
             lc_sign_in($u);
-            redirect('index.php');
+            redirect($next);
         }
         lc_throttle_fail();
         usleep(300000);
@@ -36,7 +38,7 @@ page_head('Sign in · Loan Center');
 ?>
 <main class="wrap narrow">
   <form method="post" class="card stack">
-    <h1><span class="brand__mark">MB</span> Loan Center</h1>
+    <h1><span class="brand__mark">MB</span> <?= $next === 'kpi.php' ? 'KPI Center' : 'Loan Center' ?></h1>
     <?php if ($err): ?><p class="err"><?= h($err) ?></p><?php endif; ?>
     <?= csrf_field() ?>
     <label>Email or username<input type="text" name="email" value="<?= h($email) ?>" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus></label>

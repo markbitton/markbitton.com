@@ -368,7 +368,7 @@ function page_head($title, $nav = false, $assets = '') {
         echo '<header class="top"><div class="wrap top__in">'
            . '<a class="brand" href="index.php"><span class="brand__mark">MB</span> Loan Center</a>'
            . '<nav><a href="index.php">Loans</a><a href="export.php">Export CSV</a>'
-           . (!empty(current_user()['is_owner']) ? '<a href="admins.php">Admins</a>' : '')
+           . (!empty(current_user()['is_owner']) ? '<a href="admins.php">Admins</a><a href="kpi.php">KPI Center</a>' : '')
            . '<a href="password.php">Account</a>'
            . '<form method="post" action="logout.php" class="inline">' . csrf_field() . '<button class="link">Sign out</button></form></nav>'
            . '</div></header>';
