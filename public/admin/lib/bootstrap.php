@@ -209,7 +209,9 @@ function require_login() {
 // ---------- Lenders ----------
 // Invited lenders share this Loan Center but each has a private book of loans.
 // loans.lender_id is the lender's user id, or NULL for the admins' own loans.
-// Admin pages reach loans only through load_loan() and book_where().
+// Admin pages reach loans only through load_loan(), book_where() and view_where().
+// Admins can look at a lender's loans but never change them: load_loan() refuses
+// anything but a page view, and pages hide their forms when loan_readonly().
 function is_lender($u) { return $u && ($u['role'] ?? 'admin') !== 'admin'; }
 function book_id() {
     $u = current_user();
@@ -225,6 +227,16 @@ function lender_loan_count($userId) {
     $st->execute([(int)$userId]);
     return (int)$st->fetchColumn();
 }
+// The lender whose loans an admin is looking at (?lender=ID), or null for one's own book.
+function viewed_lender() {
+    if (!isset($_GET['lender']) || is_lender(current_user())) return null;
+    $st = db()->prepare("SELECT * FROM users WHERE id = ? AND role = 'lender'");
+    $st->execute([(int)$_GET['lender']]);
+    if (!($u = $st->fetch())) { http_response_code(404); lc_fail('Lender not found.'); }
+    return $u;
+}
+function view_where($viewed, $col = 'lender_id') { return $viewed ? "$col = " . (int)$viewed['id'] : book_where($col); }
+function loan_readonly($loan) { return ($loan['lender_id'] === null ? null : (int)$loan['lender_id']) !== book_id(); }
 // Admin pages that lenders can't open.
 function require_admin() {
     require_login();
@@ -441,9 +453,11 @@ function load_loan($id) {
     $st = db()->prepare('SELECT * FROM loans WHERE id = ?');
     $st->execute([(int)$id]);
     $loan = $st->fetch();
-    // Signed-in pages only open loans in that person's own book. (Borrower
-    // pages find the loan by its private link or signing token instead.)
-    if ($loan && !defined('LC_PUBLIC') && ($loan['lender_id'] === null ? null : (int)$loan['lender_id']) !== book_id()) $loan = null;
+    // Signed-in pages only open loans in that person's own book, except that
+    // admins may view (not post to) a lender's loan. (Borrower pages find the
+    // loan by its private link or signing token instead.)
+    if ($loan && !defined('LC_PUBLIC') && loan_readonly($loan)
+        && (is_lender(current_user()) || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET')) $loan = null;
     if (!$loan) { http_response_code(404); lc_fail('Loan not found.'); }
     return $loan;
 }

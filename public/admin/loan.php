@@ -4,6 +4,7 @@ require_login();
 
 $id = (int)($_GET['id'] ?? 0);
 $loan = load_loan($id);
+$ro = loan_readonly($loan); // an admin looking at a lender's loan
 $self = 'loan.php?id=' . $id;
 
 // Payoff quote for any date (used by the payment form).
@@ -126,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Links made before access codes existed get a code the first time they're viewed.
-if ($loan['share_token'] && empty($loan['share_code'])) {
+if (!$ro && $loan['share_token'] && empty($loan['share_code'])) {
     $loan['share_code'] = lc_new_code();
     db()->prepare('UPDATE loans SET share_code = ? WHERE id = ?')->execute([$loan['share_code'], $id]);
 }
@@ -155,7 +156,7 @@ function invite_form($self, $loan) {
 page_head($loan['borrower'] . ' · Loan Center', true);
 ?>
 <main class="wrap">
-  <p class="crumb"><a href="index.php">← All loans</a></p>
+  <p class="crumb"><a href="index.php<?= $ro ? '?lender=' . (int)$loan['lender_id'] : '' ?>">← <?= $ro ? h(loan_lender($loan)['name']) . '\'s loans' : 'All loans' ?></a><?= $ro ? ' <span class="tag tag--share">View only</span>' : '' ?></p>
   <div class="head">
     <h1><?= h($loan['borrower']) ?>
       <?php if ($closed): ?><span class="tag tag--done">Paid off <?= h(nice_date($loan['closed_date'])) ?></span>
@@ -172,7 +173,9 @@ page_head($loan['borrower'] . ' · Loan Center', true);
     $pn = $st->fetch();
   ?>
   <div class="sharerow notebar">
-    <?php if (!$pn): ?>
+    <?php if (!$pn && $ro): ?>
+      <span class="muted small">No promissory note yet.</span>
+    <?php elseif (!$pn): ?>
       <a class="btn btn--sm" href="note.php?loan=<?= (int)$id ?>">Create a Promissory note</a>
     <?php else: ?>
       <a class="btn btn--sm btn--ghost" href="note.php?id=<?= (int)$pn['id'] ?>">Promissory note</a>
@@ -194,6 +197,7 @@ page_head($loan['borrower'] . ' · Loan Center', true);
   </section>
 
   <div class="two">
+    <?php if (!$ro): ?>
     <form method="post" action="<?= h($self) ?>" class="card stack" id="entryForm" data-quote-url="<?= h($self) ?>&quote=">
       <h3>Record a payment</h3>
       <?= csrf_field() ?>
@@ -212,6 +216,7 @@ page_head($loan['borrower'] . ' · Loan Center', true);
       <div><button class="btn">Save</button></div>
       <p class="muted small">Payments go to fees first, then accrued interest, then principal. A payoff closes the loan.</p>
     </form>
+    <?php endif; ?>
 
     <form method="get" class="card stack">
       <h3>Payoff quote</h3>
@@ -246,7 +251,7 @@ page_head($loan['borrower'] . ' · Loan Center', true);
         <td class="r"><?= $r['to_principal'] ? money($r['to_principal']) : '' ?></td>
         <td class="r"><?= money($r['principal']) ?></td>
         <td class="r"><?= money($r['unpaid']) ?></td>
-        <td class="r"><?php if ($r['id']): ?>
+        <td class="r"><?php if ($r['id'] && !$ro): ?>
           <form method="post" action="<?= h($self) ?>" class="inline" data-confirm="Delete this entry?">
             <?= csrf_field() ?><input type="hidden" name="action" value="delete_entry"><input type="hidden" name="entry_id" value="<?= (int)$r['id'] ?>">
             <button class="link danger" title="Delete entry">Delete</button>
@@ -264,6 +269,7 @@ page_head($loan['borrower'] . ' · Loan Center', true);
   </table>
   </div>
 
+  <?php if (!$ro): ?>
   <div class="card share">
     <h3>Borrower view</h3>
     <?php if ($loan['share_token']): ?>
@@ -289,9 +295,11 @@ page_head($loan['borrower'] . ' · Loan Center', true);
       <div class="small muted sharerow">Or <form method="post" action="<?= h($self) ?>" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="share_on"><button class="link">just create the link</button></form> and send it yourself.</div>
     <?php endif; ?>
   </div>
+  <?php endif; ?>
 
   <?php if ($loan['notes']): ?><div class="card"><h3>Notes</h3><p><?= nl2br(h($loan['notes'])) ?></p></div><?php endif; ?>
 
+  <?php if (!$ro): ?>
   <details class="card" <?= $editForm ? 'open' : '' ?>>
     <summary><strong>Edit loan details</strong></summary>
     <form method="post" action="<?= h($self) ?>" class="stack">
@@ -306,5 +314,6 @@ page_head($loan['borrower'] . ' · Loan Center', true);
       <div><button class="btn btn--danger">Delete loan</button></div>
     </form>
   </details>
+  <?php endif; ?>
 </main>
 <?php page_foot();

@@ -1,6 +1,6 @@
 <?php
 // Invite other lenders. Each one tracks their own loans and borrowers; nobody
-// else's loans are visible to them, and their loans aren't shown to admins.
+// else's loans are visible to them. Admins can view their loans but not change them.
 require __DIR__ . '/lib/bootstrap.php';
 require_admin();
 $me = current_user();
@@ -14,7 +14,7 @@ function send_lender_link($u, $me) {
     $ok = $invite
         ? lc_mail($u['email'], "$from invited you to track your loans on markbitton.com",
             "Hi {$u['name']},\n\n$from invited you to use the markbitton.com Loan Center to track your own loans and borrowers: balances, accrued interest, payments, payoff quotes and promissory notes. "
-            . "Other lenders and their borrowers can't see your loans.\n\nOpen this link within 7 days to choose your password:\n\n$link\n\nAfter that, sign in any time at " . site_url('/admin/') . " with this email address.\n", $me['email'] ?? '')
+            . "Other lenders and their borrowers can't see your loans. The site's admins can view them but can't change them.\n\nOpen this link within 7 days to choose your password:\n\n$link\n\nAfter that, sign in any time at " . site_url('/admin/') . " with this email address.\n", $me['email'] ?? '')
         : lc_mail($u['email'], 'Reset your Loan Center password',
             "Hi {$u['name']},\n\nUse this link within 24 hours to choose a new password for the markbitton.com Loan Center:\n\n$link\n");
     $_SESSION['lender_link'] = [$u['email'], $link];
@@ -57,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 if (!empty($_SESSION['lender_link'])) { $newLink = $_SESSION['lender_link']; unset($_SESSION['lender_link']); }
-$lenders = db()->query("SELECT u.*, (SELECT COUNT(*) FROM loans WHERE lender_id = u.id) AS loans FROM users u WHERE active = 1 AND role = 'lender' ORDER BY name")->fetchAll();
+$lenders = db()->query("SELECT u.*, (SELECT COUNT(*) FROM loans WHERE lender_id = u.id) AS loans FROM users u WHERE role = 'lender' AND (active = 1 OR EXISTS (SELECT 1 FROM loans WHERE lender_id = u.id)) ORDER BY active DESC, name")->fetchAll();
 
 page_head('Lenders · Admin', true);
 ?>
@@ -71,19 +71,20 @@ page_head('Lenders · Admin', true);
   <?php endif; ?>
   <div class="card">
     <h2>Lenders</h2>
-    <p class="muted small">Each lender signs in to their own Loan Center with only their own loans and borrowers. They can't see your loans, other lenders' loans, the KPI Center or these settings. You see how many loans they have, not the details.</p>
+    <p class="muted small">Each lender signs in to their own Loan Center with only their own loans and borrowers. They can't see your loans, other lenders' loans, the KPI Center or these settings. You can view everything on their loans, but only they can change it. Lenders are told this in their invite and on their loans page.</p>
     <?php if (!$lenders): ?><p class="muted">No lenders yet. Invite one below.</p><?php else: ?>
     <table class="admins">
       <?php foreach ($lenders as $u): ?>
       <tr>
-        <td><strong><?= h($u['name']) ?></strong> <span class="tag tag--share"><?= (int)$u['loans'] ?> loan<?= (int)$u['loans'] === 1 ? '' : 's' ?></span><br>
-          <small class="muted"><?= h($u['email']) ?><?= !$u['hash'] ? ' · invite not accepted yet' : ($u['last_login'] ? ' · last sign-in ' . h(nice_date(substr($u['last_login'], 0, 10))) : '') ?></small></td>
-        <td class="r">
+        <td><strong><?= h($u['name']) ?></strong><?= $u['active'] ? '' : ' <span class="tag tag--late">Removed</span>' ?><br>
+          <a href="index.php?lender=<?= (int)$u['id'] ?>">View <?= (int)$u['loans'] ?> loan<?= (int)$u['loans'] === 1 ? '' : 's' ?></a><br>
+          <small class="muted"><?= h($u['email']) ?><?= !$u['active'] ? '' : (!$u['hash'] ? ' · invite not accepted yet' : ($u['last_login'] ? ' · last sign-in ' . h(nice_date(substr($u['last_login'], 0, 10))) : '')) ?></small></td>
+        <td class="r"><?php if ($u['active']): ?>
           <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>"><input type="hidden" name="action" value="resend">
             <button class="link"><?= $u['hash'] ? 'Send reset link' : 'Resend invite' ?></button></form>
           &nbsp;
           <form method="post" class="inline" data-confirm="Remove <?= h($u['name']) ?>? They'll be signed out right away. Their loans are kept, and their borrowers' links keep working."><?= csrf_field() ?><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>"><input type="hidden" name="action" value="remove">
-            <button class="link danger">Remove</button></form>
+            <button class="link danger">Remove</button></form><?php endif; ?>
         </td>
       </tr>
       <?php endforeach; ?>

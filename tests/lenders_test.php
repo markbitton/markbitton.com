@@ -1,6 +1,6 @@
 <?php
 // Lenders: runs the real pages on a throwaway copy and checks that no login
-// can reach loans outside its own book.
+// can reach loans outside its own book, except admins viewing a lender's.
 $fail = 0;
 function check($ok, $msg) { global $fail; if (!$ok) { echo "FAIL: $msg\n"; $fail++; } }
 
@@ -70,11 +70,12 @@ foreach ([['owner', $owner, 'Housebor', $own], ['admin', $admin, 'Housebor', $ow
     }
     $b->go("/admin/note.php?loan=$myId");
     foreach ([$own, $annLoan, $bobLoan] as $id) {
-        $want = $id === $myId ? 200 : 404;
+        $view = $myId === $own && $id !== $myId; // admins may look, not touch
+        $want = $id === $myId || $view ? 200 : 404;
         check($b->go("/admin/loan.php?id=$id")[0] === $want, "$n opens loan $id: $want");
         check($b->go("/admin/loan.php?id=$id&quote=2026-05-01")[0] === $want, "$n quotes loan $id: $want");
-        if ($want === 404) {
-            check($b->go("/admin/note.php?loan=$id")[0] === 404, "$n can't start a note on loan $id");
+        if ($id !== $myId) {
+            if ($n === 'owner' || !$view) check($b->go("/admin/note.php?loan=$id")[0] === 404, "$n can't start a note on loan $id");
             foreach ([['action' => 'entry', 'type' => 'payment', 'entry_date' => '2026-02-01', 'amount' => '5'], ['action' => 'share_on'], ['action' => 'delete_loan', 'confirm' => 'DELETE']] as $post)
                 check($b->go("/admin/loan.php?id=$id", $post)[0] === 404, "$n can't $post[action] on loan $id");
         }
@@ -87,7 +88,24 @@ $notes = $db->query('SELECT loan_id, id FROM notes')->fetchAll(PDO::FETCH_KEY_PA
 check(count($notes) === 3, 'each book has its own note');
 check($bob->go('/admin/note.php?id=' . $notes[$annLoan])[0] === 404, "Bob can't open Ann's note");
 check($bob->go('/admin/note.php?id=' . $notes[$annLoan], ['action' => 'void'])[0] === 404, "Bob can't void Ann's note");
-check($admin->go('/admin/note.php?id=' . $notes[$annLoan])[0] === 404, "an admin can't open Ann's note");
+$r = $admin->go('/admin/note.php?id=' . $notes[$annLoan]);
+check($r[0] === 200 && strpos($r[1], 'View only') !== false && !preg_match('/name="(action|body)"/', $r[1]), "an admin can read Ann's draft note with no controls");
+foreach (['save', 'send', 'void'] as $a) check($admin->go('/admin/note.php?id=' . $notes[$annLoan], ['action' => $a, 'body' => 'x'])[0] === 404, "an admin can't $a Ann's note");
+
+// Admins view a lender's loans, view only; lenders can't use the same address.
+$annId = (int)$db->query("SELECT id FROM users WHERE email = 'ann@example.com'")->fetchColumn();
+$bobId = (int)$db->query("SELECT id FROM users WHERE email = 'bob@example.com'")->fetchColumn();
+foreach ([$owner, $admin] as $b) foreach (["/admin/index.php?lender=$annId", "/admin/index.php?lender=$annId&show=all", "/admin/export.php?lender=$annId"] as $page) {
+    $body = $b->go($page)[1];
+    check(strpos($body, 'Annbor') !== false && !preg_match('/Housebor|Bobbor|name="borrower"/', $body), "admins see only Ann's loans on $page");
+}
+$body = $owner->go("/admin/loan.php?id=$annLoan")[1];
+check(strpos($body, 'View only') !== false && !preg_match('/name="action"|\/loan\/\?k=/', $body), "Ann's loan page has no controls or borrower link for admins");
+check(strpos($owner->go("/admin/loan.php?id=$own")[1], 'name="action" value="entry"') !== false, 'admins keep full control of their own loans');
+check(strpos($ann->go("/admin/loan.php?id=$annLoan")[1], 'name="action" value="entry"') !== false, 'Ann keeps full control of her loans');
+foreach (['index', 'export'] as $pg) check(!preg_match('/Bobbor|Housebor/', $ann->go("/admin/$pg.php?lender=$bobId")[1]), "Ann can't view Bob's loans on $pg");
+check($owner->go('/admin/index.php?lender=1')[0] === 404, "only lenders' books can be viewed this way");
+check(strpos(mails(), "The site's admins can view them") !== false && strpos($ann->go('/admin/index.php')[1], 'admins can view your loans') !== false, 'lenders are told admins can view their loans');
 
 // Lenders can't reach admin areas, by page or by post.
 foreach (['kpi.php', 'kpi.php?format=json', 'kpi-sync.php', 'admins.php', 'lenders.php'] as $page) check($ann->go("/admin/$page")[0] === 403, "Ann can't open $page");
@@ -133,6 +151,7 @@ $owner->go('/admin/admins.php', ['action' => 'kpi', 'on' => '1', 'user_id' => $a
 check($ann->go('/admin/kpi.php')[0] === 403, "KPI access can't be turned on for a lender");
 $admin->go('/admin/lenders.php', ['action' => 'remove', 'user_id' => $annId]);
 check($ann->go('/admin/index.php')[2] === 'login.php', 'a removed lender is signed out');
+check(strpos($owner->go('/admin/lenders.php')[1], "index.php?lender=$annId") !== false, 'a removed lender\'s loans stay viewable');
 $owner->go('/admin/admins.php', ['action' => 'invite', 'name' => 'Ann', 'email' => 'ann@example.com']);
 check((int)$db->query("SELECT active FROM users WHERE id = $annId")->fetchColumn() === 0, "a former lender with loans can't become an admin");
 $admin->go('/admin/lenders.php', ['action' => 'invite', 'name' => 'Ann Lender', 'email' => 'ann@example.com']);

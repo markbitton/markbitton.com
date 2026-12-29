@@ -19,10 +19,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $form['_open_more'] = true;
 }
 
+$viewed = viewed_lender();
+$q = $viewed ? 'lender=' . (int)$viewed['id'] . '&amp;' : '';
 $show = ($_GET['show'] ?? '') === 'all' ? 'all' : (($_GET['show'] ?? '') === 'closed' ? 'closed' : 'active');
-$where = 'WHERE ' . book_where() . ($show === 'all' ? '' : ($show === 'closed' ? " AND status = 'paid_off'" : " AND status = 'active'"));
+$where = 'WHERE ' . view_where($viewed) . ($show === 'all' ? '' : ($show === 'closed' ? " AND status = 'paid_off'" : " AND status = 'active'"));
 $loans = db()->query("SELECT * FROM loans $where ORDER BY status, COALESCE(maturity_date, '9999'), start_date")->fetchAll();
-$counts = db()->query("SELECT status, COUNT(*) n FROM loans WHERE " . book_where() . " GROUP BY status")->fetchAll(PDO::FETCH_KEY_PAIR);
+$counts = db()->query("SELECT status, COUNT(*) n FROM loans WHERE " . view_where($viewed) . " GROUP BY status")->fetchAll(PDO::FETCH_KEY_PAIR);
 
 $tot = ['principal' => 0, 'interest' => 0, 'payoff' => 0, 'per_diem' => 0];
 $rows = [];
@@ -41,9 +43,10 @@ page_head(is_lender(current_user()) ? 'Loans · Loan Center' : 'Loans · Admin',
   <?php elseif (empty($me['email'])): ?>
     <p class="flash flash--warn">Add your email on the <a href="password.php">Account</a> page. You'll need it to sign in once there are other admins, and to reset a forgotten password.</p>
   <?php endif; ?>
+  <?php if ($viewed): ?><p class="crumb"><a href="lenders.php">← Lenders</a></p><?php endif; ?>
   <div class="head">
-    <h1>Loans</h1>
-    <p class="muted">Balances as of today, <?= h(nice_date($today)) ?>. <a href="export.php">Export CSV</a></p>
+    <h1><?= $viewed ? h($viewed['name']) . '\'s loans <span class="tag tag--share">View only</span>' : 'Loans' ?></h1>
+    <p class="muted">Balances as of today, <?= h(nice_date($today)) ?>. <a href="export.php<?= $viewed ? '?lender=' . (int)$viewed['id'] : '' ?>">Export CSV</a><?= is_lender($me) ? '<br><small>The site\'s admins can view your loans but can\'t change them. Other lenders can\'t see them.</small>' : '' ?></p>
   </div>
 
   <?php if (($counts['active'] ?? 0) > 0): ?>
@@ -55,6 +58,7 @@ page_head(is_lender(current_user()) ? 'Loans · Loan Center' : 'Loans · Admin',
   </section>
   <?php endif; ?>
 
+  <?php if (!$viewed): ?>
   <details class="card newloan" <?= ($errors || !$loans) ? 'open' : '' ?>>
     <summary><span class="btn btn--sm">+ New loan</span></summary>
     <form method="post" class="stack">
@@ -64,15 +68,16 @@ page_head(is_lender(current_user()) ? 'Loans · Loan Center' : 'Loans · Admin',
       <div><button class="btn">Save loan</button></div>
     </form>
   </details>
+  <?php endif; ?>
 
   <nav class="tabs">
-    <a href="?show=active" class="<?= $show === 'active' ? 'on' : '' ?>">Active (<?= (int)($counts['active'] ?? 0) ?>)</a>
-    <a href="?show=closed" class="<?= $show === 'closed' ? 'on' : '' ?>">Paid off (<?= (int)($counts['paid_off'] ?? 0) ?>)</a>
-    <a href="?show=all" class="<?= $show === 'all' ? 'on' : '' ?>">All</a>
+    <a href="?<?= $q ?>show=active" class="<?= $show === 'active' ? 'on' : '' ?>">Active (<?= (int)($counts['active'] ?? 0) ?>)</a>
+    <a href="?<?= $q ?>show=closed" class="<?= $show === 'closed' ? 'on' : '' ?>">Paid off (<?= (int)($counts['paid_off'] ?? 0) ?>)</a>
+    <a href="?<?= $q ?>show=all" class="<?= $show === 'all' ? 'on' : '' ?>">All</a>
   </nav>
 
   <?php if (!$rows): ?>
-    <p class="muted empty"><?= $show === 'active' ? 'No active loans yet. Use “New loan” above.' : 'Nothing here yet.' ?></p>
+    <p class="muted empty"><?= $show === 'active' ? ($viewed ? 'No active loans yet.' : 'No active loans yet. Use “New loan” above.') : 'Nothing here yet.' ?></p>
   <?php else: ?>
   <div class="tablewrap">
   <table class="loans">

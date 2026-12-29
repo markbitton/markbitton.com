@@ -10,6 +10,7 @@ if (isset($_GET['loan'])) {
     $st = db()->prepare("SELECT id FROM notes WHERE loan_id = ? AND status NOT IN ('void', 'superseded') ORDER BY id DESC LIMIT 1");
     $st->execute([$loan['id']]);
     if ($id = $st->fetchColumn()) redirect('note.php?id=' . $id);
+    if (loan_readonly($loan)) { http_response_code(404); lc_fail('This loan has no promissory note yet.'); }
     $f = note_default_fields($loan, $me);
     db()->prepare('INSERT INTO notes (loan_id, status, fields, body, created_by, created_at, updated_at) VALUES (?, \'draft\', ?, ?, ?, ?, ?)')
         ->execute([$loan['id'], json_encode(note_snapshot($loan, $f)), note_build($loan, $f), $me['id'], now_stamp(), now_stamp()]);
@@ -21,6 +22,7 @@ if (isset($_GET['loan'])) {
 $note = load_note($_GET['id'] ?? 0);
 if (!$note) { http_response_code(404); lc_fail('Promissory note not found.'); }
 $loan = load_loan($note['loan_id']);
+$ro = loan_readonly($loan); // an admin looking at a lender's note
 $self = 'note.php?id=' . (int)$note['id'];
 $f = array_merge(note_default_fields($loan, $me), json_decode($note['fields'], true) ?: []);
 
@@ -127,7 +129,9 @@ page_head('Promissory note · ' . $loan['borrower'], true);
     <h1>Promissory note <span class="tag <?= $note['status'] === 'signed' ? 'tag--done' : ($note['status'] === 'void' ? 'tag--late' : 'tag--soon') ?>"><?= h($statusLabel) ?></span></h1>
   </div>
   <?php foreach ($errors as $e): ?><p class="err noprint"><?= h($e) ?></p><?php endforeach; ?>
-  <?php if ($outdated && $note['status'] === 'signed'): ?>
+  <?php if ($ro): ?>
+    <p class="muted noprint"><span class="tag tag--share">View only</span> <?= h(loan_lender($loan)['name']) ?>'s note.</p>
+  <?php elseif ($outdated && $note['status'] === 'signed'): ?>
     <div class="flash flash--warn noprint">This loan now has <?= money($loanTotal) ?> advanced in total, which this signed note doesn't fully list.
       <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="amend"><button class="btn btn--sm">Create amended note with all advances</button></form></div>
   <?php elseif ($outdated && $note['status'] === 'out_for_signature'): ?>
@@ -136,7 +140,10 @@ page_head('Promissory note · ' . $loan['borrower'], true);
     <p class="flash flash--warn noprint">Advances on this loan changed since this text was built. Click "Rebuild text" so the note covers all <?= money($loanTotal) ?>.</p>
   <?php endif; ?>
 
-  <?php if ($note['status'] === 'draft'): ?>
+  <?php if ($ro): ?>
+    <div class="sharerow noprint"><button type="button" class="btn btn--ghost" data-print>Print / save as PDF</button></div>
+    <?= note_render($note, $signers) ?>
+  <?php elseif ($note['status'] === 'draft'): ?>
     <p class="flash flash--warn">This template is a starting point, not legal advice. Have your attorney review it once, especially the late charge, default and security terms, before you rely on it.</p>
     <form method="post" class="stack">
       <?= csrf_field() ?>

@@ -32,7 +32,7 @@ The owner (Mark) manages admins on the **Admins** page: invite by name and email
 
 ## Lenders
 
-Any admin can invite other lenders on the **Lenders** page. A lender signs in at the same address but gets a private book: only their own loans, borrowers, notes and export. They can't open admins' loans, other lenders' loans, the KPI Center or settings, and admins see only how many loans a lender has. Borrower pages, emails and notes carry the lender's own name. Removing a lender signs them out and keeps their loans; inviting the same email again restores them. In code, `loans.lender_id` is the owner of a loan (NULL = the admins' shared book) and every admin page must go through `load_loan()` or `book_where()`; `tests/lenders_test.php` checks the separation.
+Any admin can invite other lenders on the **Lenders** page. A lender signs in at the same address but gets a private book: only their own loans, borrowers, notes and export. They can't open admins' loans, other lenders' loans, the KPI Center or settings, and admins can view a lender's loans, notes and export but not change them (lenders are told this in the invite and on their loans page). Borrower pages, emails and notes carry the lender's own name. Removing a lender signs them out and keeps their loans; inviting the same email again restores them. In code, `loans.lender_id` is the owner of a loan (NULL = the admins' shared book) and every admin page must go through `load_loan()`, `book_where()` or `view_where()`; `tests/lenders_test.php` checks the separation.
 
 ## Where the data lives
 
