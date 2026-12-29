@@ -7,9 +7,10 @@ if ($wait = lc_throttle_check('throttle-reset.json')) lc_fail("Too many tries. W
 $tok = lc_find_token($t);
 if (!$tok) {
     if (is_string($t) && $t !== '') lc_throttle_fail('throttle-reset.json', 10, 60);
-    lc_fail('This link has expired or was already used. Ask the account owner to send a new one, or use "Forgot your password?" on the sign-in page.');
+    lc_fail('This link has expired or was already used. Ask the person who invited you to send a new one, or use "Forgot your password?" on the sign-in page.');
 }
 $isInvite = $tok['kind'] === 'invite';
+$lender = is_lender(['role' => $tok['role']]);
 $err = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
@@ -35,10 +36,10 @@ page_head(($isInvite ? 'Join' : 'New password') . ' · Loan Center');
 <main class="wrap narrow">
   <form method="post" class="card stack">
     <h1><span class="brand__mark">MB</span> <?= $isInvite ? 'Join the Loan Center' : 'Choose a new password' ?></h1>
-    <p class="muted"><?= $isInvite ? 'You were invited as an admin. You\'ll sign in with ' : 'For ' ?><strong><?= h($tok['email']) ?></strong>.</p>
+    <p class="muted"><?= $isInvite ? 'You were invited ' . ($lender ? 'to track your own loans and borrowers' : 'as an admin') . '. You\'ll sign in with ' : 'For ' ?><strong><?= h($tok['email']) ?></strong>.</p>
     <?php if ($err): ?><p class="err"><?= h($err) ?></p><?php endif; ?>
     <?= csrf_field() ?>
-    <?php if ($isInvite): ?><label>Your name<input name="name" required value="<?= h(post('name') ?: $tok['name']) ?>"></label><?php endif; ?>
+    <?php if ($isInvite): ?><label><?= $lender ? 'Your name or company (your borrowers see this)' : 'Your name' ?><input name="name" required value="<?= h(post('name') ?: $tok['name']) ?>"></label><?php endif; ?>
     <label>Password (10+ characters)<input type="password" name="password" required minlength="10" autocomplete="new-password"></label>
     <label>Repeat password<input type="password" name="confirm" required minlength="10" autocomplete="new-password"></label>
     <button class="btn"><?= $isInvite ? 'Create my account' : 'Save password' ?></button>

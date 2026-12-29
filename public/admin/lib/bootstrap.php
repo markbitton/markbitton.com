@@ -83,7 +83,7 @@ function db() {
         $pdo->exec('ALTER TABLE loans ADD COLUMN share_code TEXT');
         $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS loans_share_code ON loans(share_code)');
     }
-    foreach (['borrower_email TEXT', 'invited_at TEXT', 'created_by INTEGER'] as $col) {
+    foreach (['borrower_email TEXT', 'invited_at TEXT', 'created_by INTEGER', 'lender_id INTEGER'] as $col) {
         if (!in_array(strtok($col, ' '), $cols, true)) $pdo->exec('ALTER TABLE loans ADD COLUMN ' . $col);
     }
     $ecols = array_column($pdo->query('PRAGMA table_info(entries)')->fetchAll(), 'name');
@@ -103,6 +103,7 @@ function db() {
     $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(lower(email))');
     $ucols = array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(), 'name');
     if (!in_array('kpi_off', $ucols, true)) $pdo->exec('ALTER TABLE users ADD COLUMN kpi_off INTEGER NOT NULL DEFAULT 0');
+    if (!in_array('role', $ucols, true)) $pdo->exec('ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT \'admin\'');
     $pdo->exec('CREATE TABLE IF NOT EXISTS tokens (
         hash TEXT PRIMARY KEY,
         kind TEXT NOT NULL,
@@ -205,9 +206,44 @@ function require_login() {
     if (!lc_password_set()) { header('Location: setup.php'); exit; }
     if (!lc_logged_in()) { header('Location: login.php'); exit; }
 }
+// ---------- Lenders ----------
+// Invited lenders share this Loan Center but each has a private book of loans.
+// loans.lender_id is the lender's user id, or NULL for the admins' own loans.
+// Admin pages reach loans only through load_loan() and book_where().
+function is_lender($u) { return $u && ($u['role'] ?? 'admin') !== 'admin'; }
+function book_id() {
+    $u = current_user();
+    if (!$u) { http_response_code(403); lc_fail('Please sign in again.'); }
+    return is_lender($u) ? (int)$u['id'] : null;
+}
+function book_where($col = 'lender_id') {
+    $b = book_id();
+    return $b === null ? "$col IS NULL" : "$col = $b";
+}
+function lender_loan_count($userId) {
+    $st = db()->prepare('SELECT COUNT(*) FROM loans WHERE lender_id = ?');
+    $st->execute([(int)$userId]);
+    return (int)$st->fetchColumn();
+}
+// Admin pages that lenders can't open.
+function require_admin() {
+    require_login();
+    if (is_lender(current_user())) { http_response_code(403); lc_fail('This page is only for the site\'s admins.'); }
+}
+// Who a loan is from, for borrower pages and emails.
+function loan_lender($loan) {
+    if (!empty($loan['lender_id'])) {
+        $st = db()->prepare('SELECT name FROM users WHERE id = ?');
+        $st->execute([(int)$loan['lender_id']]);
+        $n = trim((string)$st->fetchColumn()) ?: 'your lender';
+        return ['name' => $n, 'short' => $n, 'from' => $n === 'your lender' ? '' : $n];
+    }
+    return ['name' => 'Mark Bitton', 'short' => 'Mark', 'from' => ''];
+}
+
 // The KPI Center is part of the same admin area as the loans: every admin can
-// open it unless the owner has turned it off for them.
-function kpi_allowed($u) { return $u && (!empty($u['is_owner']) || empty($u['kpi_off'])); }
+// open it (lenders never can) unless the owner has turned it off for them.
+function kpi_allowed($u) { return $u && !is_lender($u) && (!empty($u['is_owner']) || empty($u['kpi_off'])); }
 
 // One top bar for the whole admin area (KPI Center, loans, settings).
 function admin_nav() {
@@ -218,10 +254,11 @@ function admin_nav() {
     $links['index.php'] = 'Loans';
     if (kpi_allowed($u)) $links['kpi-sync.php'] = 'Connections';
     if (!empty($u['is_owner'])) $links['admins.php'] = 'Admins';
+    if (!is_lender($u)) $links['lenders.php'] = 'Lenders';
     $links['password.php'] = 'Account';
     $group = ['loan.php' => 'index.php', 'note.php' => 'index.php', 'export.php' => 'index.php'];
     $here = $group[$here] ?? $here;
-    $out = '<header class="top"><div class="wrap top__in"><a class="brand" href="' . (kpi_allowed($u) ? 'kpi.php' : 'index.php') . '"><span class="brand__mark">MB</span> Admin</a><nav>';
+    $out = '<header class="top"><div class="wrap top__in"><a class="brand" href="' . (kpi_allowed($u) ? 'kpi.php' : 'index.php') . '"><span class="brand__mark">MB</span> ' . (is_lender($u) ? 'Loan Center' : 'Admin') . '</a><nav>';
     foreach ($links as $href => $label) $out .= '<a href="' . $href . '"' . ($href === $here ? ' class="on"' : '') . '>' . $label . '</a>';
     return $out . '<form method="post" action="logout.php" class="inline">' . csrf_field() . '<button class="link">Sign out</button></form></nav></div></header>';
 }
@@ -249,7 +286,7 @@ function lc_make_token($userId, $kind, $hours) {
 }
 function lc_find_token($t) {
     if (!is_string($t) || !preg_match('/^[a-f0-9]{48}$/', $t)) return null;
-    $st = db()->prepare('SELECT t.*, u.email, u.name, u.hash AS user_hash FROM tokens t JOIN users u ON u.id = t.user_id
+    $st = db()->prepare('SELECT t.*, u.email, u.name, u.role, u.hash AS user_hash FROM tokens t JOIN users u ON u.id = t.user_id
         WHERE t.hash = ? AND t.used_at IS NULL AND t.expires > ? AND u.active = 1');
     $st->execute([hash('sha256', $t), time()]);
     return $st->fetch() ?: null;
@@ -261,10 +298,13 @@ function site_url($path) {
 
 // ---------- Email ----------
 function lc_valid_email($e) { return (bool)filter_var($e, FILTER_VALIDATE_EMAIL) && !preg_match('/[\r\n]/', $e); }
-function lc_mail($to, $subject, $body, $replyTo = '') {
+// $fromName: the lender's name when an invited lender is writing to a borrower.
+function lc_mail($to, $subject, $body, $replyTo = '', $fromName = '') {
     if (!lc_valid_email($to)) return false;
     $subject = str_replace(["\r", "\n"], ' ', $subject);
-    $headers = 'From: ' . MAIL_FROM . "\r\n" . 'Content-Type: text/plain; charset=UTF-8' . "\r\n";
+    $from = MAIL_FROM;
+    if ($fromName !== '') $from = '=?UTF-8?B?' . base64_encode(mb_strcut(preg_replace('/[\x00-\x1F\x7F]+/', ' ', $fromName), 0, 40)) . '?= <' . MAIL_FROM_ADDRESS . '>';
+    $headers = 'From: ' . $from . "\r\n" . 'Content-Type: text/plain; charset=UTF-8' . "\r\n";
     if ($replyTo && lc_valid_email($replyTo)) $headers .= 'Reply-To: ' . $replyTo . "\r\n";
     if (defined('LC_MAIL_LOG')) { // local testing only
         file_put_contents(LC_MAIL_LOG, "To: $to\nSubject: $subject\n$headers\n$body\n-----\n", FILE_APPEND);
@@ -401,6 +441,9 @@ function load_loan($id) {
     $st = db()->prepare('SELECT * FROM loans WHERE id = ?');
     $st->execute([(int)$id]);
     $loan = $st->fetch();
+    // Signed-in pages only open loans in that person's own book. (Borrower
+    // pages find the loan by its private link or signing token instead.)
+    if ($loan && !defined('LC_PUBLIC') && ($loan['lender_id'] === null ? null : (int)$loan['lender_id']) !== book_id()) $loan = null;
     if (!$loan) { http_response_code(404); lc_fail('Loan not found.'); }
     return $loan;
 }

@@ -9,9 +9,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     [$d, $errors] = loan_from_post();
     if (!$errors) {
         $st = db()->prepare('INSERT INTO loans (borrower, contact, collateral, principal_cents, rate, default_rate, method, daycount,
-            start_date, maturity_date, notes, created_at, updated_at, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+            start_date, maturity_date, notes, created_at, updated_at, created_by, lender_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
         $st->execute([$d['borrower'], $d['contact'], $d['collateral'], $d['principal_cents'], $d['rate'], $d['default_rate'],
-            $d['method'], $d['daycount'], $d['start_date'], $d['maturity_date'], $d['notes'], now_stamp(), now_stamp(), current_user()['id']]);
+            $d['method'], $d['daycount'], $d['start_date'], $d['maturity_date'], $d['notes'], now_stamp(), now_stamp(), current_user()['id'], book_id()]);
         flash('Loan to ' . $d['borrower'] . ' added.');
         redirect('loan.php?id=' . db()->lastInsertId());
     }
@@ -20,9 +20,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $show = ($_GET['show'] ?? '') === 'all' ? 'all' : (($_GET['show'] ?? '') === 'closed' ? 'closed' : 'active');
-$where = $show === 'all' ? '' : ($show === 'closed' ? "WHERE status = 'paid_off'" : "WHERE status = 'active'");
+$where = 'WHERE ' . book_where() . ($show === 'all' ? '' : ($show === 'closed' ? " AND status = 'paid_off'" : " AND status = 'active'"));
 $loans = db()->query("SELECT * FROM loans $where ORDER BY status, COALESCE(maturity_date, '9999'), start_date")->fetchAll();
-$counts = db()->query("SELECT status, COUNT(*) n FROM loans GROUP BY status")->fetchAll(PDO::FETCH_KEY_PAIR);
+$counts = db()->query("SELECT status, COUNT(*) n FROM loans WHERE " . book_where() . " GROUP BY status")->fetchAll(PDO::FETCH_KEY_PAIR);
 
 $tot = ['principal' => 0, 'interest' => 0, 'payoff' => 0, 'per_diem' => 0];
 $rows = [];
@@ -33,7 +33,7 @@ foreach ($loans as $l) {
 }
 $today = today();
 
-page_head('Loans · Admin', true);
+page_head(is_lender(current_user()) ? 'Loans · Loan Center' : 'Loans · Admin', true);
 ?>
 <main class="wrap">
   <?php $me = current_user(); if (!empty($me['must_change'])): ?>

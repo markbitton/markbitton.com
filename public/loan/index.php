@@ -6,7 +6,7 @@ const A = '../admin/';
 
 $k = $_GET['k'] ?? '';
 
-// No link: show the Loan Center entry page (borrower access code, or Mark's sign-in).
+// No link: show the Loan Center entry page (borrower access code, or lender sign-in).
 if ($k === '') {
     $err = '';
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -23,20 +23,20 @@ if ($k === '') {
             if ($row) { redirect('/loan/?k=' . $row['share_token']); }
             lc_throttle_fail('throttle-borrower.json', 10, 100);
             usleep(300000);
-            $err = "That code didn't match a loan. Check it and try again, or ask Mark for a new one.";
+            $err = "That code didn't match a loan. Check it and try again, or ask your lender for a new one.";
         }
     }
-    page_head('Loan Center · Mark Bitton', false, A);
+    page_head('Loan Center', false, A);
     ?>
     <main class="wrap narrow">
       <form method="post" class="card stack">
         <h1><span class="brand__mark">MB</span> Loan Center</h1>
-        <p class="muted">Borrowers: enter the access code Mark gave you to see your balance, payoff and payment history.</p>
+        <p class="muted">Borrowers: enter the access code your lender gave you to see your balance, payoff and payment history.</p>
         <?php if ($err): ?><p class="err"><?= h($err) ?></p><?php endif; ?>
         <label>Access code<input name="code" required autocomplete="off" autocapitalize="characters" placeholder="XXXXX-XXXXX" autofocus></label>
         <button class="btn">View my loan</button>
       </form>
-      <p class="muted small center">Mark? <a href="../admin/">Sign in here</a>.</p>
+      <p class="muted small center">Lender? <a href="../admin/">Sign in here</a>.</p>
     </main>
     <?php
     page_foot(A);
@@ -45,7 +45,7 @@ if ($k === '') {
 
 if (!is_string($k) || !preg_match('/^[a-f0-9]{48}$/', $k)) {
     http_response_code(404);
-    lc_fail('This link is not valid. Please ask Mark for a new one.');
+    lc_fail('This link is not valid. Please ask your lender for a new one.');
 }
 if ($wait = lc_throttle_check('throttle-borrower.json')) {
     http_response_code(429);
@@ -57,9 +57,10 @@ $loan = $st->fetch();
 if (!$loan) {
     lc_throttle_fail('throttle-borrower.json', 10, 100);
     http_response_code(404);
-    lc_fail('This link is not valid or has been turned off. Please ask Mark for a new one.');
+    lc_fail('This link is not valid or has been turned off. Please ask your lender for a new one.');
 }
 
+$lender = loan_lender($loan);
 $entries = load_entries($loan['id']);
 $closed = $loan['status'] === 'paid_off';
 $asOf = loan_as_of($loan);
@@ -74,7 +75,7 @@ page_head('Your loan · ' . $loan['borrower'], false, A);
 ?>
 <main class="wrap">
   <div class="portal-head">
-    <p class="muted"><span class="brand__mark">MB</span>&nbsp; Loan statement from Mark Bitton</p>
+    <p class="muted"><span class="brand__mark">MB</span>&nbsp; Loan statement from <?= h($lender['name']) ?></p>
     <h1><?= h($loan['borrower']) ?>
       <?php if ($closed): ?><span class="tag tag--done">Paid off <?= h(nice_date($loan['closed_date'])) ?></span>
       <?php elseif ($loan['maturity_date'] && $loan['maturity_date'] < $today): ?><span class="tag tag--late">Past maturity</span><?php endif; ?>
@@ -128,6 +129,6 @@ page_head('Your loan · ' . $loan['borrower'], false, A);
     </tbody>
   </table>
   </div>
-  <p class="muted portal-foot">Figures as of <?= h(nice_date($asOf)) ?>. Questions about this loan? Contact Mark directly. Please keep this link private.</p>
+  <p class="muted portal-foot">Figures as of <?= h(nice_date($asOf)) ?>. Questions about this loan? Contact <?= h($lender['short']) ?> directly. Please keep this link private.</p>
 </main>
 <?php page_foot(A);

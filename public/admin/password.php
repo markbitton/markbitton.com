@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         else {
             $st = db()->prepare('SELECT id FROM users WHERE lower(email) = lower(?) AND id <> ?');
             $st->execute([$email, $me['id']]);
-            if ($st->fetch()) $err = 'Another admin already uses that email.';
+            if ($st->fetch()) $err = 'That email is already in use.';
             else {
                 db()->prepare('UPDATE users SET name = ?, email = ? WHERE id = ?')->execute([post('name'), $email, $me['id']]);
                 flash('Saved. Sign in with ' . $email . ' from now on.');
@@ -44,7 +44,7 @@ page_head('Account · Loan Center', true);
     <h2>Your account</h2>
     <?php if (empty($me['email'])): ?><p class="flash flash--warn">Add your email. You'll sign in with it, and it's needed to reset a forgotten password.</p><?php endif; ?>
     <?= csrf_field() ?><input type="hidden" name="action" value="profile">
-    <label>Name<input name="name" required value="<?= h(post('name') ?: $me['name']) ?>"></label>
+    <label><?= is_lender($me) ? 'Name or company (your borrowers see this)' : 'Name' ?><input name="name" required value="<?= h(post('name') ?: $me['name']) ?>"></label>
     <label>Email<input type="email" name="email" required value="<?= h(post('email') ?: (string)$me['email']) ?>" autocomplete="email"></label>
     <button class="btn">Save</button>
   </form>

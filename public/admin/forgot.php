@@ -27,7 +27,7 @@ page_head('Reset password · Loan Center');
     <h1>Reset password</h1>
     <?php if ($err): ?><p class="err"><?= h($err) ?></p><?php endif; ?>
     <?php if ($sent): ?>
-      <p class="flash flash--ok">If that email belongs to an admin, a reset link is on its way. Check spam if it doesn't arrive in a few minutes.</p>
+      <p class="flash flash--ok">If that email has an account here, a reset link is on its way. Check spam if it doesn't arrive in a few minutes.</p>
     <?php else: ?>
       <p class="muted">Enter your email and we'll send you a link to choose a new password.</p>
       <?= csrf_field() ?>

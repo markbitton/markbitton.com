@@ -57,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $link = site_url('/loan/sign.php?t=' . $tok);
                 $ok = lc_mail($f['borrower_email'], 'Please sign: Promissory Note for $' . note_num(note_loan_total($loan)),
                     "Hi {$f['borrower_name']},\n\n{$f['lender_name']} has sent you a" . (!empty($f['amends']) ? 'n amended' : '') . " promissory note for \$" . note_num(note_loan_total($loan)) . " to review and sign electronically.\n\n"
-                    . "Review and sign here:\n$link\n\nPlease read the whole note before signing. Questions? Just reply to this email.\n", $me['email'] ?? '');
+                    . "Review and sign here:\n$link\n\nPlease read the whole note before signing. Questions? Just reply to this email.\n", $me['email'] ?? '', loan_lender($loan)['from']);
                 flash($ok ? "Sent to {$f['borrower_email']} for signature." . ($f['lender_signs'] === '1' ? " Sign as lender below whenever you're ready." : " It's complete as soon as they sign, and you'll both get the signed copy by email.")
                           : "The note is ready for signing, but the email couldn't be sent. Copy the borrower's signing link below and send it yourself.", $ok ? 'ok' : 'warn');
                 redirect($self);
@@ -97,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach (note_signers($note['id']) as $s) {
             if ($s['role'] === 'borrower' && !$s['signed_at']) {
                 $ok = lc_mail($s['email'], 'Reminder: please sign the Promissory Note',
-                    "Hi {$s['name']},\n\nA reminder to review and sign the promissory note:\n\n" . site_url('/loan/sign.php?t=' . $s['token']) . "\n", $me['email'] ?? '');
+                    "Hi {$s['name']},\n\nA reminder to review and sign the promissory note:\n\n" . site_url('/loan/sign.php?t=' . $s['token']) . "\n", $me['email'] ?? '', loan_lender($loan)['from']);
                 note_event($note['id'], 'reminder', 'Reminder emailed to ' . $s['email']);
                 flash($ok ? 'Reminder sent to ' . $s['email'] . '.' : "Couldn't send the email. Copy the link below.", $ok ? 'ok' : 'warn');
             }

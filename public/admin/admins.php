@@ -25,9 +25,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         else {
             $st = db()->prepare('SELECT * FROM users WHERE lower(email) = lower(?)'); $st->execute([$email]);
             if ($ex = $st->fetch()) {
-                if ($ex['active']) $err = $email . ' is already an admin.';
+                if ($ex['active']) $err = $email . (is_lender($ex) ? ' is already a lender. Use a different email to make them an admin.' : ' is already an admin.');
+                elseif (is_lender($ex) && lender_loan_count($ex['id'])) $err = $email . ' was a lender with loans here. Use a different email to make them an admin.';
                 else {
-                    db()->prepare('UPDATE users SET active = 1, name = ?, hash = NULL, pw_ver = pw_ver + 1 WHERE id = ?')->execute([$name, $ex['id']]);
+                    db()->prepare('UPDATE users SET active = 1, role = \'admin\', name = ?, hash = NULL, pw_ver = pw_ver + 1 WHERE id = ?')->execute([$name, $ex['id']]);
                     $target = array_merge($ex, ['name' => $name]);
                 }
             } else {
@@ -42,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect('admins.php');
             }
         }
-    } elseif ($target && !$target['is_owner']) {
+    } elseif ($target && !$target['is_owner'] && !is_lender($target)) {
         if ($a === 'resend') {
             $kind = $target['hash'] ? 'reset' : 'invite';
             $link = site_url('/admin/invite.php?t=' . lc_make_token($target['id'], $kind, $kind === 'invite' ? 24 * 7 : 24));
@@ -65,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 if (!empty($_SESSION['last_link'])) { $newLink = $_SESSION['last_link']; unset($_SESSION['last_link']); }
-$users = db()->query('SELECT * FROM users WHERE active = 1 ORDER BY is_owner DESC, name')->fetchAll();
+$users = db()->query('SELECT * FROM users WHERE active = 1 AND role = \'admin\' ORDER BY is_owner DESC, name')->fetchAll();
 
 page_head('Admins · Loan Center', true);
 ?>
@@ -79,7 +80,7 @@ page_head('Admins · Loan Center', true);
   <?php endif; ?>
   <div class="card">
     <h2>Admins</h2>
-    <p class="muted small">Admins can see and change every loan, and see the KPI Center unless you turn it off for them. Only you (the owner) can add or remove admins.</p>
+    <p class="muted small">Admins can see and change all of your loans, and see the KPI Center unless you turn it off for them. Only you (the owner) can add or remove admins. To let someone track their own separate loans here, use <a href="lenders.php">Lenders</a> instead.</p>
     <table class="admins">
       <?php foreach ($users as $u): ?>
       <tr>

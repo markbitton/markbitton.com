@@ -54,6 +54,7 @@ function note_event($noteId, $event, $detail = '') {
 }
 
 function note_default_fields($loan, $user) {
+    $theirs = !empty($loan['lender_id']); // an invited lender's loan: no Utah defaults
     return [
         'lender_name' => $user && $user['is_owner'] ? 'Mark Bitton' : ($user['name'] ?? 'Mark Bitton'),
         'lender_address' => '',
@@ -61,14 +62,14 @@ function note_default_fields($loan, $user) {
         'borrower_address' => '',
         'borrower_email' => $loan['borrower_email'] ?: (lc_valid_email(trim($loan['contact'])) ? trim($loan['contact']) : ''),
         'note_date' => $loan['start_date'],
-        'city_state' => 'St. George, Utah',
+        'city_state' => $theirs ? '' : 'St. George, Utah',
         'schedule' => 'monthly_io',
         'due_day' => '1',
         'custom_terms' => '',
         'late_days' => '10',
         'late_fee' => '5% of the late payment',
         'security' => $loan['collateral'] ? 'a Deed of Trust on the real property commonly known as ' . $loan['collateral'] : '',
-        'governing_state' => 'Utah',
+        'governing_state' => $theirs ? '' : 'Utah',
         'extra' => '',
         'future_advances' => '1',
         'lender_signs' => '0',
@@ -162,7 +163,7 @@ function note_build($loan, $f) {
     $s = [];
     $amends = $f['amends'] ?? null;
     $s[] = $amends ? "AMENDED AND RESTATED PROMISSORY NOTE" : "PROMISSORY NOTE";
-    $s[] = "Principal Amount: $amt\nDate: " . note_date($f['note_date']) . "\nPlace: " . $f['city_state'];
+    $s[] = "Principal Amount: $amt\nDate: " . note_date($f['note_date']) . "\nPlace: " . ($f['city_state'] ?: (empty($loan['lender_id']) ? '' : '[CITY AND STATE]'));
     $s[] = "FOR VALUE RECEIVED, the undersigned, $borrower" . ($f['borrower_address'] ? ", of {$f['borrower_address']}" : '')
          . " (\"Borrower\"), promises to pay to the order of $lender" . ($f['lender_address'] ? ", of {$f['lender_address']}" : '')
          . " (\"Lender\"), or any later holder of this Note, the principal sum of " . note_amount_words($total) . " ($amt)"
@@ -195,7 +196,7 @@ function note_build($loan, $f) {
     }
     $s[] = ($n++) . ". COSTS OF COLLECTION. Borrower shall pay all costs of collecting this Note, including reasonable attorney fees, whether or not suit is filed.";
     $s[] = ($n++) . ". WAIVERS. Borrower waives presentment, demand for payment, notice of dishonor, protest, and notice of protest. No delay by Lender in exercising any right is a waiver of that right.";
-    $s[] = ($n++) . ". GOVERNING LAW. This Note is governed by the laws of the State of " . ($f['governing_state'] ?: 'Utah') . ".";
+    $s[] = ($n++) . ". GOVERNING LAW. This Note is governed by the laws of the State of " . ($f['governing_state'] ?: (empty($loan['lender_id']) ? 'Utah' : '[STATE]')) . ".";
     if (trim($f['extra']) !== '') {
         $s[] = ($n++) . ". ADDITIONAL TERMS. " . trim($f['extra']);
     }
@@ -258,11 +259,12 @@ function note_maybe_complete($noteId) {
         $st = db()->prepare('SELECT name, email FROM users WHERE id = ?'); $st->execute([$note['created_by']]);
         if (($u = $st->fetch()) && $u['email']) $signers[] = ['email' => $u['email'], 'name' => $u['name'] ?: 'Mark', 'token' => null, 'role' => 'lender'];
     }
+    $from = loan_lender(load_loan($note['loan_id']))['from'];
     foreach ($signers as $s) {
         if (!$s['email']) continue;
         $link = $s['token'] ? site_url('/loan/sign.php?t=' . $s['token']) : site_url('/admin/note.php?id=' . $noteId);
         lc_mail($s['email'], 'Signed: Promissory Note',
-            "Hi {$s['name']},\n\nThe promissory note has been signed by everyone. You can view and print (or save as PDF) the fully signed copy, with its signature certificate, here:\n\n$link\n\nDocument fingerprint (SHA-256): {$note['body_hash']}\n");
+            "Hi {$s['name']},\n\nThe promissory note has been signed by everyone. You can view and print (or save as PDF) the fully signed copy, with its signature certificate, here:\n\n$link\n\nDocument fingerprint (SHA-256): {$note['body_hash']}\n", '', $from);
     }
     return true;
 }

@@ -1,7 +1,7 @@
 <?php
 require __DIR__ . '/lib/bootstrap.php';
 require_login();
-$loans = db()->query('SELECT * FROM loans ORDER BY start_date, id')->fetchAll();
+$loans = db()->query('SELECT * FROM loans WHERE ' . book_where() . ' ORDER BY start_date, id')->fetchAll();
 header('Content-Type: text/csv; charset=utf-8');
 header('Content-Disposition: attachment; filename="loans-' . today() . '.csv"');
 $out = fopen('php://output', 'w');
@@ -20,6 +20,6 @@ foreach ($loans as $l) {
 }
 fputcsv($out, []);
 fputcsv($out, ['Loan #', 'Borrower', 'Date', 'Type', 'Amount', 'Note']);
-foreach (db()->query('SELECT e.*, l.borrower FROM entries e JOIN loans l ON l.id = e.loan_id ORDER BY e.loan_id, e.entry_date, e.id') as $e) {
+foreach (db()->query('SELECT e.*, l.borrower FROM entries e JOIN loans l ON l.id = e.loan_id WHERE ' . book_where('l.lender_id') . ' ORDER BY e.loan_id, e.entry_date, e.id') as $e) {
     fputcsv($out, array_map($cell, [$e['loan_id'], $e['borrower'], $e['entry_date'], LC_ENTRY_TYPES[$e['type']] ?? $e['type'], $e['amount_cents'] / 100, $e['note']]));
 }

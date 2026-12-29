@@ -30,6 +30,10 @@ Forgot the password? Delete `auth.json` from `~/loan-center-data` in cPanel File
 
 The owner (Mark) manages admins on the **Admins** page: invite by name and email (they get a one-time link, valid 7 days, to set a password), resend an invite or send a reset link, or remove someone (signs them out everywhere). Admins sign in with email and password and can use **Forgot your password?** Emails come from `loans@markbitton.com` (set in `public/admin/lib/config.php`). Every invite or reset also shows the link on screen in case an email doesn't arrive.
 
+## Lenders
+
+Any admin can invite other lenders on the **Lenders** page. A lender signs in at the same address but gets a private book: only their own loans, borrowers, notes and export. They can't open admins' loans, other lenders' loans, the KPI Center or settings, and admins see only how many loans a lender has. Borrower pages, emails and notes carry the lender's own name. Removing a lender signs them out and keeps their loans; inviting the same email again restores them. In code, `loans.lender_id` is the owner of a loan (NULL = the admins' shared book) and every admin page must go through `load_loan()` or `book_where()`; `tests/lenders_test.php` checks the separation.
+
 ## Where the data lives
 
 `~/loan-center-data/loans.sqlite` in the cPanel home folder, outside every website (the deploy creates the folder). Deploys never touch it. Back it up by downloading that file, or use **Export CSV** in the Loan Center.
