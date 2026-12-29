@@ -42,6 +42,12 @@ Any admin can invite other lenders on the **Lenders** page. A lender signs in at
 
 Default is **simple interest, Actual/365**. Each loan can use Actual/360, 30/360 or compound daily, and an optional higher default rate after maturity. Payments go to fees, then accrued interest, then principal.
 
+## Payment terms
+
+Each loan can have no set payments (all due at maturity), interest-only payments, or amortized payments, monthly through yearly, biweekly or weekly. An amortization longer than the term makes a balloon; an amortized loan can start interest-only; the payment can be set by hand. The equal payment is worked out with the loan's own day count so the balance reaches zero (30/360 matches a mortgage calculator, and new amortized loans default to it). Loans also carry points and closing fees (withheld or paid at closing; neither changes the balance), a late charge with a grace period, a prepayment charge (percent, step-down, months of interest, or minimum interest) and an exit fee.
+
+The loan page shows the schedule: past due dates with what was paid, then upcoming payments from the real balance. Payments cover the oldest unpaid installment first; **Extra principal** goes straight to principal and doesn't count as a payment. Late charges are offered, never added automatically. Recording a payoff adds the prepayment charge and exit fee; a smaller payoff waives them. The code is `public/admin/lib/schedule.php`, checked by `tests/schedule_test.php`.
+
 ## Borrower view
 
 On a loan's page, type the borrower's email and click **Email invite to borrower**: they get their private link and access code by email (replies go to the admin who sent it).

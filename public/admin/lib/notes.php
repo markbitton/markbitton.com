@@ -43,6 +43,7 @@ function lc_notes_schema(PDO $pdo) {
 }
 
 const NOTE_SCHEDULES = [
+    'loan' => 'The loan\'s own payment terms (amortized, interest-only, balloon)',
     'maturity' => 'All principal and interest due at maturity',
     'monthly_io' => 'Monthly interest-only payments, principal due at maturity',
     'custom' => 'Custom payment terms (write them below)',
@@ -63,11 +64,12 @@ function note_default_fields($loan, $user) {
         'borrower_email' => $loan['borrower_email'] ?: (lc_valid_email(trim($loan['contact'])) ? trim($loan['contact']) : ''),
         'note_date' => $loan['start_date'],
         'city_state' => $theirs ? '' : 'St. George, Utah',
-        'schedule' => 'monthly_io',
+        'schedule' => lc_has_schedule($loan) ? 'loan' : 'monthly_io',
         'due_day' => '1',
         'custom_terms' => '',
-        'late_days' => '10',
-        'late_fee' => '5% of the late payment',
+        'late_days' => $loan['late_value'] ? (string)(int)$loan['late_days'] : '10',
+        'late_fee' => !$loan['late_value'] ? '5% of the late payment'
+            : ($loan['late_type'] === 'flat' ? '$' . number_format((float)$loan['late_value'], 2) : lc_num($loan['late_value']) . '% of the late payment'),
         'security' => $loan['collateral'] ? 'a Deed of Trust on the real property commonly known as ' . $loan['collateral'] : '',
         'governing_state' => $theirs ? '' : 'Utah',
         'extra' => '',
@@ -127,6 +129,97 @@ function note_ordinal($n) {
     return $n . ($s[($v - 20) % 10] ?? $s[$v] ?? $s[0]);
 }
 
+// "1st day of each month", or the wording for other payment intervals.
+function note_interval($loan, $first) {
+    [, $ppy, $per] = lc_freq($loan);
+    if ($ppy === 12) return 'on the ' . note_ordinal((int)substr($first, 8)) . ' day of each month';
+    return 'every ' . $per;
+}
+
+// PAYMENT section for a loan with its own schedule (amortized or interest-only).
+function note_schedule_terms($loan, $f, $mat) {
+    $st = db()->prepare('SELECT * FROM entries WHERE loan_id = ? ORDER BY entry_date, id');
+    $st->execute([$loan['id']]);
+    $entries = $st->fetchAll();
+    $plan = lc_plan($loan, $entries, $entries ? max(end($entries)['entry_date'], $loan['start_date']) : $loan['start_date']);
+    if (!empty($f['amends'])) { // an amended note states the payments from its own date on
+        $plan = array_values(array_filter($plan, function ($p) use ($f) { return $p['date'] >= $f['note_date']; }));
+    }
+    $io = array_values(array_filter($plan, function ($p) { return $p['io'] && !$p['final']; }));
+    $am = array_values(array_filter($plan, function ($p) { return !$p['io'] && !$p['final']; }));
+    $final = $plan ? end($plan) : null;
+    $balloon = lc_balloon($loan, $plan);
+    $s = '';
+    if ($io) {
+        $n = count($io);
+        $s .= 'Borrower shall pay all accrued and unpaid interest in ' . ($loan['maturity_date'] ? "$n consecutive installments" : 'installments') . ' due ' . note_interval($loan, $io[0]['date'])
+            . ', beginning ' . note_date($io[0]['date']) . ($loan['maturity_date'] && $n > 1 ? ' and ending ' . note_date(end($io)['date']) : '') . '. ';
+    }
+    if ($am) {
+        $n = count($am);
+        // The installment in force after the latest advance, not a superseded one.
+        $level = end($am)['level'];
+        $s .= ($io ? 'Beginning ' . note_date($am[0]['date']) . ', Borrower shall instead' : 'Borrower shall') . " pay principal and interest in $n consecutive installments of $" . note_num($level)
+            . ' each, due ' . note_interval($loan, $am[0]['date']) . ($io ? '' : ', beginning ' . note_date($am[0]['date']))
+            . ($balloon && empty($loan['pay_cents']) && $loan['amort_months'] ? ', calculated on an amortization period of ' . (int)$loan['amort_months'] . ' months' : '') . '. ';
+        if (($f['future_advances'] ?? '') === '1' && empty($loan['pay_cents'])) $s .= 'If Lender makes an additional advance, the installments due after it are recalculated to repay the increased balance over the same remaining amortization period. ';
+    }
+    if ($loan['maturity_date']) {
+        $s .= 'The entire unpaid principal balance, together with all accrued and unpaid interest and any other amounts owed, shall be due and payable in full on ' . $mat . ' (the "Maturity Date").';
+    } else {
+        $s .= 'The entire unpaid principal balance, together with all accrued and unpaid interest, shall be due and payable in full on [MATURITY DATE] (the "Maturity Date").';
+    }
+    if ($balloon && $final) {
+        $s .= ' THIS NOTE REQUIRES A BALLOON PAYMENT. If every scheduled payment is made on its due date, the payment due on the Maturity Date is estimated to be $' . note_num($balloon)
+            . '. Lender has no obligation to refinance that amount.';
+    }
+    return $s;
+}
+
+function note_prepay_terms($loan) {
+    $v = lc_num($loan['prepay_value'] ?? 0);
+    $until = !empty($loan['prepay_months']) ? 'before ' . note_date(lc_add_months($loan['start_date'], (int)$loan['prepay_months'])) : 'before the Maturity Date';
+    $s = 'Borrower may prepay this Note in whole or in part at any time. ';
+    switch ($loan['prepay_type'] ?? '') {
+        case 'pct': return $s . "If the Note is paid in full $until, Borrower shall also pay a prepayment charge of $v% of the principal then prepaid. Partial prepayments carry no charge.";
+        case 'months': return $s . "If the Note is paid in full $until, Borrower shall also pay a prepayment charge equal to $v months of interest, at the rate stated above, on the principal then prepaid. Partial prepayments carry no charge.";
+        case 'step': return $s . "If the Note is paid in full before the Maturity Date, Borrower shall also pay a prepayment charge equal to a percentage of the principal then prepaid: $v% during the first year after " . note_date($loan['start_date']) . ', reduced by one percentage point on each anniversary of that date until it reaches zero. Partial prepayments carry no charge.';
+        case 'min': return $s . "Lender is entitled to a minimum of $v months of interest on the original principal amount. If the Note is paid in full before the Maturity Date and before that much interest has accrued, Borrower shall pay the difference.";
+    }
+    return 'Borrower may prepay this Note in whole or in part at any time without penalty. Interest accrues only through the date of payment.';
+}
+
+function note_fee_terms($loan) {
+    $s = [];
+    if (lc_closing_fees($loan)) {
+        $parts = [];
+        if ((float)$loan['points'] > 0) $parts[] = 'an origination fee of $' . note_num(lc_points_cents($loan)) . ' (' . lc_num($loan['points']) . '% of the original principal amount)';
+        if ((int)$loan['orig_fee_cents'] > 0) $parts[] = 'closing fees of $' . note_num($loan['orig_fee_cents']);
+        $s[] = 'Borrower shall pay Lender ' . implode(' and ', $parts) . ', earned when the loan is funded and '
+            . ($loan['points_how'] === 'closing' ? 'paid by Borrower separately at closing.'
+                : 'deducted from the loan proceeds. The full principal amount is owed and bears interest even though Borrower receives the net amount.');
+    }
+    if ((float)$loan['exit_points'] > 0) {
+        $s[] = 'When this Note is paid in full, whether at maturity, by prepayment or after acceleration, Borrower shall also pay an exit fee of $'
+            . note_num((int)round($loan['principal_cents'] * $loan['exit_points'] / 100)) . ' (' . lc_num($loan['exit_points']) . '% of the original principal amount).';
+    }
+    return implode(' ', $s);
+}
+
+// Loan terms the note text depends on, to notice when the loan changes later.
+function note_terms_key($loan) {
+    $k = [];
+    foreach (['principal_cents', 'rate', 'default_rate', 'method', 'daycount', 'start_date', 'maturity_date', 'pay_type', 'pay_freq', 'first_due', 'amort_months', 'io_months',
+              'pay_cents', 'points', 'orig_fee_cents', 'points_how', 'exit_points', 'late_days', 'late_type', 'late_value', 'prepay_type', 'prepay_value', 'prepay_months'] as $c) $k[] = (string)($loan[$c] ?? '');
+    return md5(implode('|', $k));
+}
+// A draft whose wording no longer matches the loan's terms.
+function note_terms_changed($note, $loan) {
+    $f = json_decode($note['fields'], true) ?: [];
+    if ($note['status'] !== 'draft') return false;
+    return isset($f['terms_key']) ? $f['terms_key'] !== note_terms_key($loan) : lc_has_schedule($loan);
+}
+
 // Builds the note text from the loan and the form fields.
 function note_build($loan, $f) {
     $rate = rtrim(rtrim(number_format((float)$loan['rate'], 3), '0'), '.');
@@ -144,7 +237,9 @@ function note_build($loan, $f) {
     $lender = $f['lender_name'] ?: '[LENDER]';
     $borrower = $f['borrower_name'] ?: '[BORROWER]';
 
-    if ($f['schedule'] === 'monthly_io') {
+    if ($f['schedule'] === 'loan' && lc_has_schedule($loan)) {
+        $pay = note_schedule_terms($loan, $f, $mat);
+    } elseif ($f['schedule'] === 'monthly_io') {
         $first = lc_date($loan['start_date']) ? lc_date($loan['start_date'])->modify('first day of next month') : null;
         $pay = "Borrower shall pay all interest accrued and unpaid in monthly installments due on the " . note_ordinal($f['due_day'] ?: 1)
              . " day of each month, beginning " . ($first ? $first->format('F') . ' ' . (int)($f['due_day'] ?: 1) . ', ' . $first->format('Y') : '[FIRST PAYMENT DATE]')
@@ -185,7 +280,8 @@ function note_build($loan, $f) {
     }
     $s[] = ($n++) . ". PAYMENT. $pay Payments shall be made in lawful money of the United States to Lender at the address above or such other place as Lender designates in writing.";
     $s[] = ($n++) . ". APPLICATION OF PAYMENTS. Each payment shall be applied first to any late charges and costs owed under this Note, then to accrued and unpaid interest, and then to principal.";
-    $s[] = ($n++) . ". PREPAYMENT. Borrower may prepay this Note in whole or in part at any time without penalty. Interest accrues only through the date of payment.";
+    $s[] = ($n++) . ". PREPAYMENT. " . note_prepay_terms($loan);
+    if ($fees = note_fee_terms($loan)) $s[] = ($n++) . ". LOAN FEES. $fees";
     if (trim($f['late_days']) !== '' && trim($f['late_fee']) !== '') {
         $s[] = ($n++) . ". LATE CHARGE. If any payment is not received within " . (int)$f['late_days'] . " days after its due date, Borrower shall pay a late charge of " . trim($f['late_fee']) . ".";
     }
@@ -218,6 +314,7 @@ function note_build($loan, $f) {
 function note_snapshot($loan, $f) {
     $f['total_cents'] = note_loan_total($loan);
     $f['advance_count'] = count(note_advances($loan));
+    $f['terms_key'] = note_terms_key($loan);
     return $f;
 }
 

@@ -66,6 +66,7 @@ $closed = $loan['status'] === 'paid_off';
 $asOf = loan_as_of($loan);
 $c = lc_compute($loan, $entries, $asOf);
 $today = today();
+$sched = lc_status($loan, $entries, $asOf);
 $qd = $_GET['d'] ?? '';
 $quote = (!$closed && is_string($qd) && lc_date($qd) && $qd >= $today && $qd <= date('Y-m-d', strtotime('+1 year')))
     ? lc_compute($loan, $entries, $qd) : null;
@@ -85,9 +86,12 @@ page_head('Your loan · ' . $loan['borrower'], false, A);
       · <?= h($rate($loan['rate'])) ?> per year, <?= h(strtolower(LC_METHODS[$loan['method']])) ?> (<?= h(LC_DAYCOUNTS[$loan['daycount']]) ?>)
       <?= $loan['default_rate'] !== null ? ' · ' . h($rate($loan['default_rate'])) . ' after the due date' : '' ?>
       <?= $loan['collateral'] ? '<br>' . h($loan['collateral']) : '' ?></p>
+    <?php if ($sched): ?><p><?= h(lc_payment_summary($loan, $sched['plan'])) ?></p><?php endif; ?>
   </div>
 
   <section class="stats">
+    <?php if ($sched && !$closed && $sched['next']): ?><div><span>Next payment · <?= h(nice_date($sched['next']['date'])) ?></span><strong><?= money($sched['next']['amount']) ?></strong></div><?php endif; ?>
+    <?php if ($sched && !$closed && $sched['behind']): ?><div><span>Past due</span><strong class="bad"><?= money($sched['behind']) ?></strong></div><?php endif; ?>
     <div><span>Principal owed</span><strong><?= money($c['principal']) ?></strong></div>
     <div><span>Interest owed</span><strong><?= money($c['interest']) ?></strong></div>
     <?php if ($c['fees']): ?><div><span>Fees owed</span><strong><?= money($c['fees']) ?></strong></div><?php endif; ?>
@@ -106,10 +110,17 @@ page_head('Your loan · ' . $loan['borrower'], false, A);
     </div>
     <?php if ($quote): ?>
       <p>Payoff on <?= h(nice_date($qd)) ?>: <strong><?= money($quote['payoff']) ?></strong>
-        <span class="muted">(principal <?= money($quote['principal']) ?> + interest <?= money($quote['interest']) ?><?= $quote['fees'] ? ' + fees ' . money($quote['fees']) : '' ?>), assuming no other payments before then.</span></p>
+        <span class="muted">(principal <?= money($quote['principal']) ?> + interest <?= money($quote['interest']) ?><?= $quote['fees'] ? ' + fees ' . money($quote['fees']) : '' ?><?php foreach (LC_PAYOFF_FEES as $fk => $label) if ($quote[$fk]) echo ' + ' . h(strtolower($label)) . ' ' . money($quote[$fk]); ?>), assuming no other payments before then.</span></p>
     <?php endif; ?>
   </form>
   <?php endif; ?>
+
+  <?php if (!$closed && ($c['prepay'] || $c['exit'])): ?>
+    <p class="muted small">Payoff today includes <?= h(implode(' and ', array_filter([$c['prepay'] ? 'a ' . money($c['prepay']) . ' prepayment charge' : '', $c['exit'] ? 'a ' . money($c['exit']) . ' exit fee' : '']))) ?>.</p>
+  <?php endif; ?>
+  <?php if ($sched && ($sched['past'] || $sched['future'])): ?>
+  <h2 class="h3">Payment schedule</h2>
+  <?php schedule_table($sched); endif; ?>
 
   <h2 class="h3">Payment history</h2>
   <div class="tablewrap">
@@ -119,7 +130,7 @@ page_head('Your loan · ' . $loan['borrower'], false, A);
     <?php foreach ($c['rows'] as $r): ?>
       <tr>
         <td><?= h(nice_date($r['date'])) ?></td>
-        <td><?= $r['type'] === 'start' ? 'Loan funded' : h(LC_ENTRY_TYPES[$r['type']] ?? $r['type']) ?></td>
+        <td><?= $r['type'] === 'start' ? 'Loan funded' : h(lc_entry_label($r['type'])) ?></td>
         <td class="r"><?= money($r['amount']) ?></td>
         <td class="r hide-sm"><?= ($r['to_interest'] || $r['to_fees']) ? money($r['to_interest'] + $r['to_fees']) : '' ?></td>
         <td class="r hide-sm"><?= $r['to_principal'] ? money($r['to_principal']) : '' ?></td>

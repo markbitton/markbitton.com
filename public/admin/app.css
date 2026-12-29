@@ -152,3 +152,23 @@ table.admins td { white-space: normal; }
   .wrap { max-width: none; padding: 0; }
 }
 .top nav a.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--gold); padding-bottom: 2px; }
+/* Payment terms and schedule */
+[hidden] { display: none !important; }
+.terms { margin-top: 18px; }
+.terms h4 { margin: 18px 0 8px; font: 600 .92rem var(--sans); }
+.terms .grid { align-items: start; }
+label small { display: block; margin-top: 4px; }
+.calc { margin: 14px 0 0; padding: 12px 14px; border: 1px solid var(--gold); border-radius: 10px; background: rgba(212,167,90,.08); }
+.calc span { display: block; } .calc span + span { font-size: .88rem; margin-top: 3px; }
+.calc__main { font-weight: 600; color: var(--gold-2); }
+.termlist { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 10px 0 0; }
+.termlist dt { color: var(--muted); } .termlist dd { margin: 0; }
+@media (max-width: 600px) { .termlist { grid-template-columns: 1fr; gap: 0; } .termlist dd { margin-bottom: 8px; } }
+.sched { max-height: 460px; overflow: auto; }
+.sched thead th { position: sticky; top: 0; background: var(--ink-2); }
+.sched .balloon td { color: var(--gold-2); font-weight: 600; }
+.stats strong.bad { color: var(--red); }
+.link.addlate { color: var(--gold-2); font-size: .85rem; margin-left: 6px; }
+h2 a.small { font-family: var(--sans); margin-left: 8px; }
+.paynote { margin-top: 14px; }
+.sched td:first-child { white-space: nowrap; }

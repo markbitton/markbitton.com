@@ -13,7 +13,21 @@ if (isset($_GET['quote'])) {
     $d = (string)$_GET['quote'];
     if (!lc_date($d) || $d < $loan['start_date']) { echo json_encode(['error' => 'bad date']); exit; }
     $c = lc_compute($loan, load_entries($id), $d);
-    echo json_encode(['payoff' => $c['payoff'], 'payoff_fmt' => money($c['payoff']), 'interest_fmt' => money($c['interest'])]);
+    $extra = '';
+    foreach (LC_PAYOFF_FEES as $k => $label) if ($c[$k]) $extra .= ' and a ' . money($c[$k]) . ' ' . strtolower($label);
+    echo json_encode(['extra' => $extra, 'payoff' => $c['payoff'], 'payoff_fmt' => money($c['payoff']), 'interest_fmt' => money($c['interest'])]);
+    exit;
+}
+
+// The payment schedule as a spreadsheet.
+if (($_GET['schedule'] ?? '') === 'csv' && lc_has_schedule($loan)) {
+    $s = lc_status($loan, load_entries($id), loan_as_of($loan));
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="payment-schedule-' . $id . '.csv"');
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['Due', 'Payment', 'Interest', 'Principal', 'Balance after', 'Status', 'Paid on']);
+    foreach ($s['past'] as $p) fputcsv($out, [$p['date'], $p['due'] / 100, '', '', '', ['paid' => 'Paid', 'paid_late' => 'Paid late', 'late' => 'Late', 'due' => 'Due'][$p['state']], $p['paid_on']]);
+    foreach ($s['future'] as $p) fputcsv($out, [$p['date'], $p['due'] / 100, $p['to_interest'] / 100, $p['to_principal'] / 100, $p['balance'] / 100, $p['final'] ? ($s['balloon'] ? 'Balloon' : 'Final payment') : 'Upcoming', '']);
     exit;
 }
 
@@ -38,8 +52,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$errors) {
             $db = db();
             $db->beginTransaction();
-            $db->prepare('INSERT INTO entries (loan_id, entry_date, type, amount_cents, note, created_at, created_by) VALUES (?,?,?,?,?,?,?)')
-               ->execute([$id, $date, $type, $amt, post('note'), now_stamp(), current_user()['id']]);
+            $ins = $db->prepare('INSERT INTO entries (loan_id, entry_date, type, amount_cents, note, created_at, created_by) VALUES (?,?,?,?,?,?,?)');
+            $waived = 0;
+            if ($type === 'payoff') {
+                // Prepayment charge and exit fee go on the books with the payoff.
+                // Taking less than the full payoff waives them first.
+                $q = lc_compute($loan, load_entries($id), $date);
+                $room = max(0, $amt - $q['balance']);
+                foreach (LC_PAYOFF_FEES as $k => $label) {
+                    $take = min($q[$k], $room);
+                    $room -= $take; $waived += $q[$k] - $take;
+                    if ($take) $ins->execute([$id, $date, $k, $take, 'Added with the payoff', now_stamp(), current_user()['id']]);
+                }
+            }
+            $ins->execute([$id, $date, $type, $amt, post('note'), now_stamp(), current_user()['id']]);
             if ($type === 'payoff') {
                 $db->prepare("UPDATE loans SET status = 'paid_off', closed_date = ?, updated_at = ? WHERE id = ?")
                    ->execute([$date, now_stamp(), $id]);
@@ -51,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } elseif ($after['credit'] > 0) {
                     flash('Payoff recorded and the loan is closed. The borrower overpaid by ' . money($after['credit']) . '.', 'warn');
                 } else {
-                    flash('Paid off in full: ' . money($amt) . '. The loan is closed.');
+                    flash('Paid off in full: ' . money($amt) . '. The loan is closed.' . ($waived ? ' ' . money($waived) . ' of payoff charges was waived.' : ''));
                 }
             } else {
                 $db->commit();
@@ -66,6 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($e) {
             db()->prepare('DELETE FROM entries WHERE id = ?')->execute([$e['id']]);
             if ($e['type'] === 'payoff') {
+                db()->prepare("DELETE FROM entries WHERE loan_id = ? AND entry_date = ? AND type IN ('prepay', 'exit')")->execute([$id, $e['entry_date']]);
                 db()->prepare("UPDATE loans SET status = 'active', closed_date = NULL, updated_at = ? WHERE id = ?")->execute([now_stamp(), $id]);
                 flash('Payoff deleted. The loan is open again.');
             } else {
@@ -73,13 +100,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         redirect($self);
+    } elseif ($action === 'late_charge') {
+        $s = lc_status($loan, load_entries($id), loan_as_of($loan));
+        foreach ($s['past'] ?? [] as $p) {
+            if ($p['date'] !== post('for_due') || !$p['late_charge']) continue;
+            db()->prepare("INSERT INTO entries (loan_id, entry_date, type, amount_cents, note, created_at, created_by, for_due) VALUES (?,?,'late',?,?,?,?,?)")
+                ->execute([$id, $p['charge_date'], $p['late_charge'], 'For the ' . nice_date($p['date']) . ' payment', now_stamp(), current_user()['id'], $p['date']]);
+            flash('Late charge of ' . money($p['late_charge']) . ' added for the ' . nice_date($p['date']) . ' payment.');
+        }
+        redirect($self);
     } elseif ($action === 'edit') {
         [$d, $errors] = loan_from_post();
         if (!$errors) {
-            db()->prepare('UPDATE loans SET borrower=?, contact=?, collateral=?, principal_cents=?, rate=?, default_rate=?, method=?, daycount=?,
-                start_date=?, maturity_date=?, notes=?, updated_at=? WHERE id=?')
-              ->execute([$d['borrower'], $d['contact'], $d['collateral'], $d['principal_cents'], $d['rate'], $d['default_rate'], $d['method'],
-                $d['daycount'], $d['start_date'], $d['maturity_date'], $d['notes'], now_stamp(), $id]);
+            save_loan($d, $id);
             flash('Loan details saved.');
             redirect($self);
         }
@@ -136,6 +169,7 @@ $entries = load_entries($id);
 $asOf = loan_as_of($loan);
 $c = lc_compute($loan, $entries, $asOf);
 $closed = $loan['status'] === 'paid_off';
+$sched = lc_status($loan, $entries, $asOf);
 $today = today();
 
 $quoteDate = $_GET['asof'] ?? '';
@@ -165,6 +199,13 @@ page_head($loan['borrower'] . ' · Loan Center', true);
     <p class="muted"><?= money($loan['principal_cents']) ?> funded <?= h(nice_date($loan['start_date'])) ?>
       <?= $loan['maturity_date'] ? ' · matures ' . h(nice_date($loan['maturity_date'])) : ' · no maturity date' ?> · <?= h($terms) ?>
       <?= $loan['collateral'] ? '<br>' . h($loan['collateral']) : '' ?><?= $loan['contact'] ? ' · ' . h($loan['contact']) : '' ?></p>
+    <?php $lines = array_filter([
+        'Payments' => $sched ? lc_payment_summary($loan, $sched['plan']) : '',
+        'Points and fees' => lc_points_summary($loan),
+        'Late charge' => $loan['late_value'] ? ($loan['late_type'] === 'flat' ? money($loan['late_value'] * 100) : lc_num($loan['late_value']) . '% of the payment') . ' after ' . (int)$loan['late_days'] . ' days' : '',
+        'Prepayment charge' => lc_prepay_summary($loan),
+        'Exit fee' => $loan['exit_points'] ? lc_num($loan['exit_points']) . '% of the loan amount, due at payoff' : '',
+    ]); if ($lines): ?><dl class="termlist"><?php foreach ($lines as $k => $v): ?><dt><?= h($k) ?></dt><dd><?= h($v) ?></dd><?php endforeach; ?></dl><?php endif; ?>
   </div>
 
   <?php
@@ -186,7 +227,12 @@ page_head($loan['borrower'] . ' · Loan Center', true);
 
   <?php foreach ($errors as $e): ?><p class="err"><?= h($e) ?></p><?php endforeach; ?>
 
+  <?php if ($sched && !$closed && $sched['missed']): ?>
+    <p class="err"><strong><?= $sched['missed'] === 1 ? 'A payment is late' : $sched['missed'] . ' payments are late' ?>.</strong> <?= money($sched['behind']) ?> is past due.</p>
+  <?php endif; ?>
   <section class="stats">
+    <?php if ($sched && !$closed && $sched['next']): ?><div><span>Next payment · <?= h(nice_date($sched['next']['date'])) ?></span><strong><?= money($sched['next']['amount']) ?></strong></div><?php endif; ?>
+    <?php if ($sched && !$closed && $sched['behind']): ?><div><span>Past due</span><strong class="bad"><?= money($sched['behind']) ?></strong></div><?php endif; ?>
     <div><span>Principal owed</span><strong><?= money($c['principal']) ?></strong></div>
     <div><span>Accrued interest</span><strong><?= money($c['interest']) ?></strong></div>
     <?php if ($c['fees']): ?><div><span>Fees owed</span><strong><?= money($c['fees']) ?></strong></div><?php endif; ?>
@@ -194,6 +240,7 @@ page_head($loan['borrower'] . ' · Loan Center', true);
     <?php if (!$closed): ?><div><span>Per day</span><strong><?= money($c['per_diem']) ?></strong></div><?php endif; ?>
     <div><span>Received so far</span><strong><?= money($c['total_paid']) ?></strong></div>
     <div><span>Interest earned</span><strong><?= money($c['total_interest']) ?></strong></div>
+    <?php if (lc_closing_fees($loan)): ?><div><span>Points and fees</span><strong><?= money(lc_closing_fees($loan)) ?></strong></div><?php endif; ?>
   </section>
 
   <div class="two">
@@ -209,12 +256,12 @@ page_head($loan['borrower'] . ' · Loan Center', true);
       </div>
       <div class="grid g2">
         <label>Date<input type="date" name="entry_date" required value="<?= h($_POST['entry_date'] ?? $today) ?>"></label>
-        <label>Amount ($)<input name="amount" inputmode="decimal" value="<?= h($_POST['amount'] ?? '') ?>" placeholder="0.00"></label>
+        <label>Amount ($)<input name="amount" inputmode="decimal" value="<?= h($_POST['amount'] ?? '') ?>" placeholder="<?= $sched && $sched['behind'] ? h(number_format($sched['behind'] / 100, 2)) . ' past due' : ($sched && $sched['next'] ? h(number_format($sched['next']['amount'] / 100, 2)) . ' due next' : '0.00') ?>"></label>
       </div>
       <p class="hint muted" data-payoff-hint></p>
       <label>Note<input name="note" value="<?= h($_POST['note'] ?? '') ?>" placeholder="check #, wire, etc."></label>
       <div><button class="btn">Save</button></div>
-      <p class="muted small">Payments go to fees first, then accrued interest, then principal. A payoff closes the loan.</p>
+      <p class="muted small">Payments go to fees first, then accrued interest, then principal.<?= $sched ? ' Use Extra principal for money beyond the regular payments; otherwise it counts toward the next ones.' : ' Extra principal skips the interest.' ?> A payoff closes the loan.</p>
     </form>
     <?php endif; ?>
 
@@ -228,6 +275,7 @@ page_head($loan['borrower'] . ' · Loan Center', true);
           <dt>Principal</dt><dd><?= money($quote['principal']) ?></dd>
           <dt>Interest to <?= h(nice_date($quoteDate)) ?></dt><dd><?= money($quote['interest']) ?></dd>
           <?php if ($quote['fees']): ?><dt>Fees</dt><dd><?= money($quote['fees']) ?></dd><?php endif; ?>
+          <?php foreach (LC_PAYOFF_FEES as $k => $label): if ($quote[$k]): ?><dt><?= h($label) ?></dt><dd><?= money($quote[$k]) ?></dd><?php endif; endforeach; ?>
           <dt><strong>Payoff</strong></dt><dd><strong><?= money($quote['payoff']) ?></strong></dd>
           <dt>Per day after that</dt><dd><?= money($quote['per_diem']) ?></dd>
         </dl>
@@ -235,6 +283,17 @@ page_head($loan['borrower'] . ' · Loan Center', true);
       <?php endif; ?>
     </form>
   </div>
+
+  <?php if (!$closed && ($c['prepay'] || $c['exit'])): ?>
+    <p class="muted small paynote">Payoff today includes <?= h(implode(' and ', array_filter([$c['prepay'] ? 'a ' . money($c['prepay']) . ' prepayment charge' : '', $c['exit'] ? 'a ' . money($c['exit']) . ' exit fee' : '']))) ?>. To waive any of it, record the payoff with a smaller amount.</p>
+  <?php endif; ?>
+
+  <?php if ($sched && ($sched['past'] || $sched['future'])): ?>
+  <h2 class="h3">Payment schedule <a class="small" href="<?= h($self) ?>&amp;schedule=csv">Download</a></h2>
+  <?php schedule_table($sched, ($ro || $closed) ? null : function ($p) use ($self) { ?>
+    <form method="post" action="<?= h($self) ?>" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="late_charge"><input type="hidden" name="for_due" value="<?= h($p['date']) ?>">
+      <button class="link addlate">Add <?= money($p['late_charge']) ?> late charge</button></form><?php
+  }); endif; ?>
 
   <h2 class="h3">History</h2>
   <div class="tablewrap">
@@ -244,14 +303,14 @@ page_head($loan['borrower'] . ' · Loan Center', true);
     <?php foreach ($c['rows'] as $r): ?>
       <tr>
         <td><?= h(nice_date($r['date'])) ?></td>
-        <td><?= $r['type'] === 'start' ? 'Loan funded' : h(LC_ENTRY_TYPES[$r['type']] ?? $r['type']) ?><?= ($r['note'] && $r['type'] !== 'start') ? '<br><small class="muted">' . h($r['note']) . '</small>' : '' ?></td>
+        <td><?= $r['type'] === 'start' ? 'Loan funded' : h(lc_entry_label($r['type'])) ?><?= ($r['note'] && $r['type'] !== 'start') ? '<br><small class="muted">' . h($r['note']) . '</small>' : '' ?></td>
         <td class="r"><?= money($r['amount']) ?></td>
         <td class="r"><?= $r['interest'] ? money($r['interest']) : '' ?></td>
         <td class="r"><?= ($r['to_interest'] || $r['to_fees']) ? money($r['to_interest'] + $r['to_fees']) : '' ?></td>
         <td class="r"><?= $r['to_principal'] ? money($r['to_principal']) : '' ?></td>
         <td class="r"><?= money($r['principal']) ?></td>
         <td class="r"><?= money($r['unpaid']) ?></td>
-        <td class="r"><?php if ($r['id'] && !$ro): ?>
+        <td class="r"><?php if ($r['id'] && !$ro && !isset(LC_PAYOFF_FEES[$r['type']])): ?>
           <form method="post" action="<?= h($self) ?>" class="inline" data-confirm="Delete this entry?">
             <?= csrf_field() ?><input type="hidden" name="action" value="delete_entry"><input type="hidden" name="entry_id" value="<?= (int)$r['id'] ?>">
             <button class="link danger" title="Delete entry">Delete</button>

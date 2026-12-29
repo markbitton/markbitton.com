@@ -1,6 +1,7 @@
 <?php
 require __DIR__ . '/config.php';
 require __DIR__ . '/interest.php';
+require __DIR__ . '/schedule.php';
 require __DIR__ . '/notes.php';
 
 // ---------- Security headers ----------
@@ -83,11 +84,17 @@ function db() {
         $pdo->exec('ALTER TABLE loans ADD COLUMN share_code TEXT');
         $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS loans_share_code ON loans(share_code)');
     }
-    foreach (['borrower_email TEXT', 'invited_at TEXT', 'created_by INTEGER', 'lender_id INTEGER'] as $col) {
+    foreach (['borrower_email TEXT', 'invited_at TEXT', 'created_by INTEGER', 'lender_id INTEGER',
+              // Payment terms (see schedule.php)
+              "pay_type TEXT NOT NULL DEFAULT 'none'", "pay_freq TEXT NOT NULL DEFAULT 'monthly'", 'first_due TEXT', 'amort_months INTEGER',
+              'io_months INTEGER', 'pay_cents INTEGER', 'points REAL', 'orig_fee_cents INTEGER', "points_how TEXT NOT NULL DEFAULT 'withheld'",
+              'exit_points REAL', 'late_days INTEGER', "late_type TEXT NOT NULL DEFAULT 'pct'", 'late_value REAL',
+              "prepay_type TEXT NOT NULL DEFAULT ''", 'prepay_value REAL', 'prepay_months INTEGER'] as $col) {
         if (!in_array(strtok($col, ' '), $cols, true)) $pdo->exec('ALTER TABLE loans ADD COLUMN ' . $col);
     }
     $ecols = array_column($pdo->query('PRAGMA table_info(entries)')->fetchAll(), 'name');
     if (!in_array('created_by', $ecols, true)) $pdo->exec('ALTER TABLE entries ADD COLUMN created_by INTEGER');
+    if (!in_array('for_due', $ecols, true)) $pdo->exec('ALTER TABLE entries ADD COLUMN for_due TEXT'); // installment a late charge is for
     $pdo->exec('CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         email TEXT,
@@ -438,7 +445,7 @@ function page_head($title, $nav = false, $assets = '') {
        . '<title>' . h($title) . '</title>'
        . '<link rel="icon" href="../images/favicon.svg" type="image/svg+xml">'
        . '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Inter:wght@400;500;600&display=swap">'
-       . '<link rel="stylesheet" href="' . $assets . 'app.css?v=3"></head><body>';
+       . '<link rel="stylesheet" href="' . $assets . 'app.css?v=4"></head><body>';
     if ($nav) {
         echo admin_nav();
         $f = flash();
@@ -446,7 +453,7 @@ function page_head($title, $nav = false, $assets = '') {
     }
 }
 function page_foot($assets = '') {
-    echo '<script src="' . $assets . 'app.js?v=2"></script></body></html>';
+    echo '<script src="' . $assets . 'app.js?v=3"></script></body></html>';
 }
 
 function load_loan($id) {
@@ -495,7 +502,7 @@ function loan_from_post() {
     if (!lc_date($d['start_date'])) $e[] = 'Enter the date the loan was funded.';
     $term = post('term_months');
     if ($d['maturity_date'] === '' && ctype_digit($term) && (int)$term > 0 && lc_date($d['start_date'])) {
-        $d['maturity_date'] = lc_date($d['start_date'])->modify('+' . (int)$term . ' months')->format('Y-m-d');
+        $d['maturity_date'] = lc_add_months($d['start_date'], (int)$term);
     }
     if ($d['maturity_date'] === '') {
         $d['maturity_date'] = null;
@@ -504,15 +511,99 @@ function loan_from_post() {
     } elseif (lc_date($d['start_date']) && $d['maturity_date'] <= $d['start_date']) {
         $e[] = 'Maturity must be after the start date.';
     }
+    [$t, $te] = loan_terms_from_post($d);
+    return [$t, array_merge($e, $te)];
+}
+
+// Payment terms, points, late charge and prepayment part of the loan form.
+function loan_terms_from_post($d) {
+    $e = [];
+    $months = function ($k, $label) use (&$e) {
+        $v = post($k);
+        if ($v === '' || $v === '0') return null;
+        if (!ctype_digit($v) || (int)$v > 600) { $e[] = "$label must be a whole number of months, up to 600."; return null; }
+        return (int)$v;
+    };
+    $pct = function ($k, $label) use (&$e) {
+        if (post($k) === '') return null;
+        $v = parse_rate(post($k));
+        if ($v === null || $v > 100) $e[] = "$label is not a valid number.";
+        return $v ?: null;
+    };
+    $cents = function ($k, $label) use (&$e) {
+        if (post($k) === '') return null;
+        $v = parse_money(post($k));
+        if ($v === null) $e[] = "$label is not a valid amount.";
+        return $v ?: null;
+    };
+    $pick = function ($k, $opts, $default) { return array_key_exists(post($k), $opts) ? post($k) : $default; };
+    $d['pay_type'] = $pick('pay_type', LC_PAY_TYPES, 'none');
+    $d['pay_freq'] = $pick('pay_freq', LC_FREQS, 'monthly');
+    $amort = $d['pay_type'] === 'amort';
+    $sched = $d['pay_type'] !== 'none';
+    $d['first_due'] = $sched && post('first_due') !== '' ? post('first_due') : null;
+    $d['amort_months'] = $amort ? $months('amort_months', 'Amortization') : null;
+    $d['io_months'] = $amort ? $months('io_months', 'The interest-only period') : null;
+    $d['pay_cents'] = $amort ? $cents('pay_amount', 'The payment amount') : null;
+    $d['points'] = $pct('points', 'Points');
+    $d['orig_fee_cents'] = $cents('orig_fee', 'Other closing fees');
+    $d['points_how'] = $pick('points_how', LC_POINTS_HOW, 'withheld');
+    $d['exit_points'] = $pct('exit_points', 'The exit fee');
+    $d['late_days'] = post('late_days') === '' ? null : (ctype_digit(post('late_days')) ? min(365, (int)post('late_days')) : null);
+    if (post('late_days') !== '' && $d['late_days'] === null) $e[] = 'Grace days must be a whole number.';
+    $d['late_type'] = $pick('late_type', ['pct' => 1, 'flat' => 1], 'pct');
+    $d['late_value'] = null;
+    if (post('late_value') !== '') {
+        $v = parse_money(str_replace('%', '', post('late_value')));
+        if ($v === null || ($d['late_type'] === 'pct' && $v > 10000)) $e[] = 'The late charge is not a valid number.';
+        else $d['late_value'] = $v ? $v / 100 : null;
+    }
+    $d['prepay_type'] = $pick('prepay_type', LC_PREPAY_TYPES, '');
+    $d['prepay_value'] = $d['prepay_type'] !== '' ? $pct('prepay_value', 'The prepayment charge') : null;
+    $d['prepay_months'] = in_array($d['prepay_type'], ['pct', 'months'], true) ? $months('prepay_months', 'The prepayment period') : null;
+    if ($d['prepay_type'] !== '' && !$d['prepay_value'] && !$e) $e[] = 'Enter the prepayment charge, or set it to None.';
+    if ($d['principal_cents'] && $d['points_how'] === 'withheld' && lc_closing_fees($d) >= $d['principal_cents']) $e[] = 'Points and fees are more than the loan amount.';
+
+    $start = lc_date($d['start_date']) ? $d['start_date'] : null;
+    if ($d['first_due'] !== null && !lc_date($d['first_due'])) $e[] = 'The first payment date is not valid.';
+    elseif ($d['first_due'] !== null && $start && $d['first_due'] <= $start) $e[] = 'The first payment must be after the loan is funded.';
+    elseif ($d['first_due'] !== null && $d['maturity_date'] && $d['first_due'] > $d['maturity_date']) $e[] = 'The first payment is after the maturity date.';
+    if ($e || !$amort || !$start) return [$d, $e];
+
+    // No maturity date: the loan ends with its last amortized payment.
+    if (!$d['maturity_date']) {
+        if (!$d['amort_months']) return [$d, ['Enter the term, the maturity date or the amortization, so the payment can be worked out.']];
+        $n = lc_periods($d, (int)$d['io_months']) + max(1, lc_periods($d, $d['amort_months']));
+        $d['maturity_date'] = lc_nth_due($d, $n - 1);
+    } elseif ($d['amort_months'] && lc_add_months($start, $d['amort_months'] + (int)$d['io_months'] + 3) < $d['maturity_date']) {
+        $e[] = 'The amortization is shorter than the term. Make them the same for a fully amortized loan, or make the amortization longer for a balloon.';
+    }
+    if ($d['io_months'] && lc_add_months($start, $d['io_months']) >= $d['maturity_date']) $e[] = 'The interest-only period is as long as the loan. Pick "Interest-only payments" instead.';
     return [$d, $e];
 }
 
-function loan_form_fields($v) {
+// Saves the validated form. $id null adds a loan to the signed-in person's book.
+function save_loan($d, $id = null) {
+    $cols = ['borrower', 'contact', 'collateral', 'principal_cents', 'rate', 'default_rate', 'method', 'daycount', 'start_date', 'maturity_date', 'notes',
+        'pay_type', 'pay_freq', 'first_due', 'amort_months', 'io_months', 'pay_cents', 'points', 'orig_fee_cents', 'points_how', 'exit_points',
+        'late_days', 'late_type', 'late_value', 'prepay_type', 'prepay_value', 'prepay_months'];
+    $row = array_intersect_key($d, array_flip($cols)) + ['updated_at' => now_stamp()];
+    if ($id === null) {
+        $row += ['created_at' => now_stamp(), 'created_by' => current_user()['id'], 'lender_id' => book_id()];
+        db()->prepare('INSERT INTO loans (' . implode(', ', array_keys($row)) . ') VALUES (' . implode(',', array_fill(0, count($row), '?')) . ')')->execute(array_values($row));
+        return (int)db()->lastInsertId();
+    }
+    db()->prepare('UPDATE loans SET ' . implode(' = ?, ', array_keys($row)) . ' = ? WHERE id = ?')->execute(array_merge(array_values($row), [$id]));
+    return $id;
+}
+
+function loan_form_fields($v, $new = false) {
     $sel = function ($opts, $cur) {
         $o = '';
         foreach ($opts as $k => $label) $o .= '<option value="' . h($k) . '"' . ($k === $cur ? ' selected' : '') . '>' . h($label) . '</option>';
         return $o;
     };
+    $cents = function ($k, $posted) use ($v) { return !empty($v[$k]) ? number_format($v[$k] / 100, 2, '.', '') : ($v[$posted] ?? ''); };
     $amt = isset($v['principal_cents']) && $v['principal_cents'] ? number_format($v['principal_cents'] / 100, 2, '.', '') : ($v['principal'] ?? '');
     ?>
     <div class="grid">
@@ -522,6 +613,31 @@ function loan_form_fields($v) {
       <label>Funded on<input type="date" name="start_date" required value="<?= h($v['start_date'] ?? today()) ?>" data-start></label>
       <label>Term (months)<input name="term_months" inputmode="numeric" value="<?= h($v['term_months'] ?? '') ?>" placeholder="6" data-term></label>
       <label>Maturity date<input type="date" name="maturity_date" value="<?= h($v['maturity_date'] ?? '') ?>" data-maturity></label>
+    </div>
+    <div class="terms" data-terms="calc.php"<?= $new ? ' data-new' : '' ?>>
+      <h4>Payments</h4>
+      <div class="grid">
+        <label class="span2">How it's paid back<select name="pay_type"><?= $sel(LC_PAY_TYPES, $v['pay_type'] ?? 'none') ?></select></label>
+        <label data-for="io amort">How often<select name="pay_freq"><?= $sel(array_map(function ($f) { return $f[0]; }, LC_FREQS), $v['pay_freq'] ?? 'monthly') ?></select></label>
+        <label data-for="io amort">First payment due<input type="date" name="first_due" value="<?= h($v['first_due'] ?? '') ?>"><small>Blank = one period after funding</small></label>
+        <label data-for="amort">Amortized over (months)<input name="amort_months" inputmode="numeric" value="<?= h($v['amort_months'] ?? '') ?>" placeholder="same as term"><small>Longer than the term = balloon</small></label>
+        <label data-for="amort">Interest-only first (months)<input name="io_months" inputmode="numeric" value="<?= h($v['io_months'] ?? '') ?>" placeholder="0"></label>
+        <label data-for="amort">Payment amount ($)<input name="pay_amount" inputmode="decimal" value="<?= h($cents('pay_cents', 'pay_amount')) ?>" placeholder="calculated"><small>Only to set your own</small></label>
+      </div>
+      <p class="calc" data-calc hidden></p>
+      <h4>Points and charges</h4>
+      <div class="grid">
+        <label>Points (% of loan)<input name="points" inputmode="decimal" value="<?= h($v['points'] ?? '') ?>" placeholder="0"></label>
+        <label>Other closing fees ($)<input name="orig_fee" inputmode="decimal" value="<?= h($cents('orig_fee_cents', 'orig_fee')) ?>" placeholder="0"></label>
+        <label class="span2">Points and fees are<select name="points_how"><?= $sel(LC_POINTS_HOW, $v['points_how'] ?? 'withheld') ?></select></label>
+        <label>Late charge<input name="late_value" inputmode="decimal" value="<?= h($v['late_value'] ?? '') ?>" placeholder="none"></label>
+        <label>Late charge is<select name="late_type"><?= $sel(['pct' => '% of the payment', 'flat' => 'Dollars, flat'], $v['late_type'] ?? 'pct') ?></select></label>
+        <label>Grace period (days)<input name="late_days" inputmode="numeric" value="<?= h($v['late_days'] ?? ($new ? '10' : '')) ?>" placeholder="0"></label>
+        <label>Exit fee (% of loan)<input name="exit_points" inputmode="decimal" value="<?= h($v['exit_points'] ?? '') ?>" placeholder="0"></label>
+        <label class="span2">Prepayment charge<select name="prepay_type"><?= $sel(LC_PREPAY_TYPES, $v['prepay_type'] ?? '') ?></select></label>
+        <label data-prepay="pct step months min">How much<input name="prepay_value" inputmode="decimal" value="<?= h($v['prepay_value'] ?? '') ?>" placeholder="e.g. 3"></label>
+        <label data-prepay="pct months">Applies for the first (months)<input name="prepay_months" inputmode="numeric" value="<?= h($v['prepay_months'] ?? '') ?>" placeholder="until maturity"></label>
+      </div>
     </div>
     <details class="more"<?= !empty($v['_open_more']) ? ' open' : '' ?>>
       <summary>More options (interest method, default rate, contact, notes)</summary>
@@ -534,6 +650,41 @@ function loan_form_fields($v) {
         <label class="span4">Notes<textarea name="notes" rows="2"><?= h($v['notes'] ?? '') ?></textarea></label>
       </div>
     </details>
+    <?php
+}
+
+// The payment schedule, for the lender's page and (without actions) the borrower's.
+function schedule_table($s, $lateForm = null) {
+    $tags = ['paid' => ['done', 'Paid'], 'paid_late' => ['soon', 'Paid late'], 'late' => ['late', 'Late'], 'due' => ['soon', 'Due']];
+    $hasPast = count($s['past']) > 0;
+    ?>
+    <div class="tablewrap sched">
+    <table class="ledger">
+      <thead><tr><th>Due</th><th class="r">Payment</th><th class="r hide-sm">Interest</th><th class="r hide-sm">Principal</th><th class="r">Balance after</th><th>Status</th></tr></thead>
+      <tbody>
+      <?php foreach ($s['past'] as $p): [$k, $label] = $tags[$p['state']]; ?>
+        <tr>
+          <td><?= h(nice_date($p['date'])) ?></td><td class="r"><?= money($p['due']) ?></td>
+          <td class="r hide-sm"></td><td class="r hide-sm"></td><td class="r"></td>
+          <td><span class="tag tag--<?= $k ?>"><?= $label ?></span>
+            <?php if ($p['paid_on']): ?><small class="muted"><?= h(nice_date($p['paid_on'])) ?></small>
+            <?php elseif ($p['paid'] > 0): ?><small class="muted"><?= money($p['short']) ?> short</small><?php endif; ?>
+            <?php if ($p['late_charged']): ?><small class="muted">· late charge added</small>
+            <?php elseif ($p['late_charge'] && $lateForm): $lateForm($p); endif; ?></td>
+        </tr>
+      <?php endforeach; ?>
+      <?php foreach ($s['future'] as $p): ?>
+        <tr<?= $p['final'] && $s['balloon'] ? ' class="balloon"' : '' ?>>
+          <td><?= h(nice_date($p['date'])) ?></td><td class="r"><?= money($p['due']) ?></td>
+          <td class="r hide-sm"><?= money($p['to_interest']) ?></td><td class="r hide-sm"><?= money($p['to_principal']) ?></td>
+          <td class="r"><?= money($p['balance']) ?></td>
+          <td class="muted small"><?= $p['final'] ? ($s['balloon'] ? 'Balloon' : 'Final payment') : ($p['due'] ? ($p['io'] ? 'Interest only' : '') : 'Paid ahead') ?></td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+    </div>
+    <p class="muted small">Upcoming payments are worked out from today's balance and assume each one arrives on its due date<?= $s['behind'] ? ' and the past-due amount is paid now' : '' ?>. Interest runs daily, so paying early or late changes the split a little.<?= $hasPast ? ' How each past payment was applied is in the history.' : '' ?></p>
     <?php
 }
 

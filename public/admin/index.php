@@ -8,12 +8,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     [$d, $errors] = loan_from_post();
     if (!$errors) {
-        $st = db()->prepare('INSERT INTO loans (borrower, contact, collateral, principal_cents, rate, default_rate, method, daycount,
-            start_date, maturity_date, notes, created_at, updated_at, created_by, lender_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
-        $st->execute([$d['borrower'], $d['contact'], $d['collateral'], $d['principal_cents'], $d['rate'], $d['default_rate'],
-            $d['method'], $d['daycount'], $d['start_date'], $d['maturity_date'], $d['notes'], now_stamp(), now_stamp(), current_user()['id'], book_id()]);
+        $newId = save_loan($d);
         flash('Loan to ' . $d['borrower'] . ' added.');
-        redirect('loan.php?id=' . db()->lastInsertId());
+        redirect('loan.php?id=' . $newId);
     }
     $form = $_POST;
     $form['_open_more'] = true;
@@ -26,12 +23,16 @@ $where = 'WHERE ' . view_where($viewed) . ($show === 'all' ? '' : ($show === 'cl
 $loans = db()->query("SELECT * FROM loans $where ORDER BY status, COALESCE(maturity_date, '9999'), start_date")->fetchAll();
 $counts = db()->query("SELECT status, COUNT(*) n FROM loans WHERE " . view_where($viewed) . " GROUP BY status")->fetchAll(PDO::FETCH_KEY_PAIR);
 
-$tot = ['principal' => 0, 'interest' => 0, 'payoff' => 0, 'per_diem' => 0];
+$tot = ['principal' => 0, 'interest' => 0, 'payoff' => 0, 'per_diem' => 0, 'behind' => 0];
+$scheduled = false;
 $rows = [];
 foreach ($loans as $l) {
-    $c = lc_compute($l, load_entries($l['id']), loan_as_of($l));
-    if ($l['status'] === 'active') foreach ($tot as $k => $_) $tot[$k] += $c[$k];
-    $rows[] = [$l, $c];
+    $en = load_entries($l['id']);
+    $c = lc_compute($l, $en, loan_as_of($l));
+    $s = $l['status'] === 'active' ? lc_status($l, $en, loan_as_of($l)) : null;
+    if ($s) { $tot['behind'] += $s['behind']; $scheduled = true; }
+    if ($l['status'] === 'active') foreach (['principal', 'interest', 'payoff', 'per_diem'] as $k) $tot[$k] += $c[$k];
+    $rows[] = [$l, $c, $s];
 }
 $today = today();
 
@@ -55,6 +56,7 @@ page_head(is_lender(current_user()) ? 'Loans · Loan Center' : 'Loans · Admin',
     <div><span>Accrued interest</span><strong><?= money($tot['interest']) ?></strong></div>
     <div><span>Total payoff</span><strong><?= money($tot['payoff']) ?></strong></div>
     <div><span>Earning per day</span><strong><?= money($tot['per_diem']) ?></strong></div>
+    <?php if ($scheduled): ?><div><span>Past-due payments</span><strong<?= $tot['behind'] ? ' class="bad"' : '' ?>><?= money($tot['behind']) ?></strong></div><?php endif; ?>
   </section>
   <?php endif; ?>
 
@@ -64,7 +66,7 @@ page_head(is_lender(current_user()) ? 'Loans · Loan Center' : 'Loans · Admin',
     <form method="post" class="stack">
       <?= csrf_field() ?>
       <?php foreach ($errors as $e): ?><p class="err"><?= h($e) ?></p><?php endforeach; ?>
-      <?php loan_form_fields($form) ?>
+      <?php loan_form_fields($form, true) ?>
       <div><button class="btn">Save loan</button></div>
     </form>
   </details>
@@ -83,7 +85,7 @@ page_head(is_lender(current_user()) ? 'Loans · Loan Center' : 'Loans · Admin',
   <table class="loans">
     <thead><tr><th>Borrower</th><th class="hide-sm">Funded</th><th>Matures</th><th class="r hide-sm">Rate</th><th class="r hide-sm">Principal</th><th class="r hide-sm">Interest</th><th class="r">Payoff</th></tr></thead>
     <tbody>
-    <?php foreach ($rows as [$l, $c]):
+    <?php foreach ($rows as [$l, $c, $s]):
         $tag = '';
         if ($l['status'] === 'paid_off') {
             $tag = '<span class="tag tag--done">Paid off ' . h(nice_date($l['closed_date'])) . '</span>';
@@ -92,11 +94,17 @@ page_head(is_lender(current_user()) ? 'Loans · Loan Center' : 'Loans · Admin',
         } elseif ($l['maturity_date'] && lc_days($today, $l['maturity_date'], 'act365') <= 30) {
             $tag = '<span class="tag tag--soon">Due in ' . lc_days($today, $l['maturity_date'], 'act365') . ' days</span>';
         }
+        $pay = '';
+        if ($s && $s['behind']) {
+            $pay = '<span class="tag tag--' . ($s['missed'] ? 'late">' . ($s['missed'] > 1 ? $s['missed'] . ' payments late' : 'Payment late') : 'soon">Payment due') . ' · ' . money($s['behind']) . '</span>';
+        } elseif ($s && $s['next'] && !$s['next']['final']) {
+            $pay = '<small class="muted">Next: ' . money($s['next']['amount']) . ' on ' . h(nice_date($s['next']['date'])) . '</small>';
+        }
     ?>
       <tr data-href="loan.php?id=<?= (int)$l['id'] ?>">
         <td><a href="loan.php?id=<?= (int)$l['id'] ?>"><strong><?= h($l['borrower']) ?></strong></a><?= $l['share_token'] ? ' <span class="tag tag--share" title="Borrower link is on">shared</span>' : '' ?><?= $l['collateral'] ? '<br><small class="muted">' . h($l['collateral']) . '</small>' : '' ?></td>
         <td class="hide-sm"><?= h(nice_date($l['start_date'])) ?></td>
-        <td><?= $l['maturity_date'] ? h(nice_date($l['maturity_date'])) : '<span class="muted">Open</span>' ?><?= $tag ? '<br>' . $tag : '' ?></td>
+        <td><?= $l['maturity_date'] ? h(nice_date($l['maturity_date'])) : '<span class="muted">Open</span>' ?><?= $tag ? '<br>' . $tag : '' ?><?= $pay ? '<br>' . $pay : '' ?></td>
         <td class="r hide-sm"><?= h(rtrim(rtrim(number_format((float)$l['rate'], 3), '0'), '.')) ?>%</td>
         <td class="r hide-sm"><?= money($c['principal']) ?></td>
         <td class="r hide-sm"><?= money($c['interest']) ?></td>

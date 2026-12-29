@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $a = post('action');
     if (in_array($a, ['build', 'save', 'send'], true) && $note['status'] === 'draft') {
-        foreach (array_keys($f) as $k) if (isset($_POST[$k]) && !in_array($k, ['amends', 'total_cents', 'advance_count'], true)) $f[$k] = post($k);
+        foreach (array_keys($f) as $k) if (isset($_POST[$k]) && !in_array($k, ['amends', 'total_cents', 'advance_count', 'terms_key'], true)) $f[$k] = post($k);
         if ($a === 'build') $f = note_snapshot($loan, $f);
         if (!isset(NOTE_SCHEDULES[$f['schedule']])) $f['schedule'] = 'maturity';
         $body = $a === 'build' ? note_build($loan, $f) : str_replace("\r\n", "\n", (string)($_POST['body'] ?? ''));
@@ -39,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!lc_valid_email($f['borrower_email'])) $errors[] = "Enter the borrower's email so they can be sent the signing link.";
             if (trim($f['borrower_name']) === '' || trim($f['lender_name']) === '') $errors[] = 'Enter both the borrower and lender names.';
             if (note_outdated(['fields' => json_encode($f)] + $note, $loan)) $errors[] = 'Advances on this loan changed since the text was built. Click "Rebuild text" so the note covers all of them, then send.';
+            if (note_terms_changed(['fields' => json_encode($f)] + $note, $loan)) $errors[] = 'The loan\'s terms changed since the text was built. Click "Rebuild text", then send.';
             if (preg_match('/\[[A-Z ]+\]/', $body)) $errors[] = 'The note still has a blank in [BRACKETS]. Fill it in first.';
             if (!$errors) {
                 $db = db();
@@ -88,6 +89,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $nf['amends'] = ['id' => (int)$note['id'], 'date' => $f['note_date']];
         $nf['lender_signs'] = '1';
         $nf['note_date'] = date('Y-m-d');
+        if (lc_has_schedule($loan)) $nf['schedule'] = 'loan';
         $nf['borrower_email'] = $loan['borrower_email'] ?: $f['borrower_email'];
         db()->prepare('INSERT INTO notes (loan_id, status, fields, body, created_by, created_at, updated_at) VALUES (?, \'draft\', ?, ?, ?, ?, ?)')
             ->execute([$loan['id'], json_encode(note_snapshot($loan, $nf)), note_build($loan, $nf), $me['id'], now_stamp(), now_stamp()]);
@@ -138,6 +140,10 @@ page_head('Promissory note · ' . $loan['borrower'], true);
     <p class="flash flash--warn noprint">Advances on this loan changed after this note was sent. Void it below and create a new one so it lists all <?= money($loanTotal) ?>.</p>
   <?php elseif ($outdated && $note['status'] === 'draft'): ?>
     <p class="flash flash--warn noprint">Advances on this loan changed since this text was built. Click "Rebuild text" so the note covers all <?= money($loanTotal) ?>.</p>
+  <?php elseif (note_terms_changed($note, $loan)): ?>
+    <p class="flash flash--warn noprint">The loan's terms changed since this text was built. Check the fields, then click "Rebuild text" so the note matches the loan.</p>
+  <?php elseif ($note['status'] === 'draft' && lc_has_schedule($loan) && $f['schedule'] !== 'loan'): ?>
+    <p class="flash flash--warn noprint">This loan has its own payment schedule, but the note uses different payment terms. Set Payments to "The loan's own payment terms" and click "Rebuild text" to match them.</p>
   <?php endif; ?>
 
   <?php if ($ro): ?>
@@ -158,7 +164,7 @@ page_head('Promissory note · ' . $loan['borrower'], true);
           <label>Note date<input type="date" name="note_date" value="<?= h($f['note_date']) ?>"></label>
           <label>Signed at (city, state)<input name="city_state" value="<?= h($f['city_state']) ?>"></label>
           <label class="span2">Payments<select name="schedule"><?php foreach (NOTE_SCHEDULES as $k => $v): ?><option value="<?= h($k) ?>"<?= $f['schedule'] === $k ? ' selected' : '' ?>><?= h($v) ?></option><?php endforeach; ?></select></label>
-          <label>Monthly due day<input name="due_day" inputmode="numeric" value="<?= h($f['due_day']) ?>"></label>
+          <label>Monthly due day (not used with the loan's own terms)<input name="due_day" inputmode="numeric" value="<?= h($f['due_day']) ?>"></label>
           <label>Governing law (state)<input name="governing_state" value="<?= h($f['governing_state']) ?>"></label>
           <label class="span4">Custom payment terms (only if "Custom" above)<textarea name="custom_terms" rows="2"><?= h($f['custom_terms']) ?></textarea></label>
           <label>Late after (days)<input name="late_days" inputmode="numeric" value="<?= h($f['late_days']) ?>" placeholder="blank = no late charge"></label>
@@ -169,7 +175,7 @@ page_head('Promissory note · ' . $loan['borrower'], true);
           <label class="span2">Maximum total advances (optional)<input name="max_advances" inputmode="decimal" value="<?= h($f['max_advances'] ?? '') ?>" placeholder="blank = no cap stated"></label>
           <label class="span4">Additional terms (optional)<textarea name="extra" rows="2"><?= h($f['extra']) ?></textarea></label>
         </div>
-        <p class="small muted">The principal is the original amount plus every "Additional advance" recorded on the loan (<?= money($loanTotal) ?> now); with more than one advance, the note lists them all in a Schedule of Advances. Amount, rate, interest method, maturity and default rate come from the loan itself. <a href="loan.php?id=<?= (int)$loan['id'] ?>">Edit the loan</a> to change them, then click "Rebuild text".</p>
+        <p class="small muted">The principal is the original amount plus every "Additional advance" recorded on the loan (<?= money($loanTotal) ?> now); with more than one advance, the note lists them all in a Schedule of Advances. Amount, rate, interest method, maturity, default rate, points, exit fee and prepayment charge come from the loan itself. <a href="loan.php?id=<?= (int)$loan['id'] ?>">Edit the loan</a> to change them, then click "Rebuild text".</p>
         <div><button class="btn btn--ghost" name="action" value="build">Rebuild text from these fields</button></div>
       </div>
       <div class="card stack">
