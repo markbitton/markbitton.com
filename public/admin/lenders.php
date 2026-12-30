@@ -1,6 +1,7 @@
 <?php
 // Invite other lenders. Each one tracks their own loans and borrowers; nobody
-// else's loans are visible to them. Admins can view their loans but not change them.
+// else's loans are visible to them. Admins can view their loans, and open
+// their account (as.php) to fix something for them.
 require __DIR__ . '/lib/bootstrap.php';
 require_admin();
 $me = current_user();
@@ -14,7 +15,7 @@ function send_lender_link($u, $me) {
     $ok = $invite
         ? lc_mail($u['email'], "$from invited you to track your loans on markbitton.com",
             "Hi {$u['name']},\n\n$from invited you to use the markbitton.com Loan Center to track your own loans and borrowers: balances, accrued interest, payments, payoff quotes and promissory notes. "
-            . "Other lenders and their borrowers can't see your loans. The site's admins can view them but can't change them.\n\nOpen this link within 7 days to choose your password:\n\n$link\n\nAfter that, sign in any time at " . site_url('/admin/') . " with this email address.\n", $me['email'] ?? '')
+            . "Other lenders and their borrowers can't see your loans. The site's admins can view them and help fix them.\n\nOpen this link within 7 days to choose your password:\n\n$link\n\nAfter that, sign in any time at " . site_url('/admin/') . " with this email address.\n", $me['email'] ?? '')
         : lc_mail($u['email'], 'Reset your Loan Center password',
             "Hi {$u['name']},\n\nUse this link within 24 hours to choose a new password for the markbitton.com Loan Center:\n\n$link\n");
     $_SESSION['lender_link'] = [$u['email'], $link];
@@ -71,7 +72,7 @@ page_head('Lenders · Admin', true);
   <?php endif; ?>
   <div class="card">
     <h2>Lenders</h2>
-    <p class="muted small">Each lender signs in to their own Loan Center with only their own loans and borrowers. They can't see your loans, other lenders' loans, the KPI Center or these settings. You can view everything on their loans, but only they can change it. Lenders are told this in their invite and on their loans page.</p>
+    <p class="muted small">Each lender signs in to their own Loan Center with only their own loans and borrowers. They can't see your loans, other lenders' loans, the KPI Center or these settings. You can view everything on their loans. To fix something for them, click <strong>Open as them</strong>: you'll see what they see and can change it. Lenders are told this in their invite and on their loans page.</p>
     <?php if (!$lenders): ?><p class="muted">No lenders yet. Invite one below.</p><?php else: ?>
     <table class="admins">
       <?php foreach ($lenders as $u): ?>
@@ -80,6 +81,7 @@ page_head('Lenders · Admin', true);
           <a href="index.php?lender=<?= (int)$u['id'] ?>">View <?= (int)$u['loans'] ?> loan<?= (int)$u['loans'] === 1 ? '' : 's' ?></a><br>
           <small class="muted"><?= h($u['email']) ?><?= !$u['active'] ? '' : (!$u['hash'] ? ' · invite not accepted yet' : ($u['last_login'] ? ' · last sign-in ' . h(nice_date(substr($u['last_login'], 0, 10))) : '')) ?></small></td>
         <td class="r"><?php if ($u['active']): ?>
+          <?= act_as_button($u['id'], 'Open as them') ?><br>
           <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>"><input type="hidden" name="action" value="resend">
             <button class="link"><?= $u['hash'] ? 'Send reset link' : 'Resend invite' ?></button></form>
           &nbsp;

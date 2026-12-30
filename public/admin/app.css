@@ -172,3 +172,8 @@ label small { display: block; margin-top: 4px; }
 h2 a.small { font-family: var(--sans); margin-left: 8px; }
 .paynote { margin-top: 14px; }
 .sched td:first-child { white-space: nowrap; }
+
+/* An admin working inside a lender's account */
+.asbar { background: #f2c66d; color: #1a1405; }
+.asbar__in { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding-top: 8px; padding-bottom: 8px; }
+.asbar .btn { background: #1a1405; color: #f7e3b5; }

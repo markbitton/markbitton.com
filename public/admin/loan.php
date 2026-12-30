@@ -62,10 +62,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 foreach (LC_PAYOFF_FEES as $k => $label) {
                     $take = min($q[$k], $room);
                     $room -= $take; $waived += $q[$k] - $take;
-                    if ($take) $ins->execute([$id, $date, $k, $take, 'Added with the payoff', now_stamp(), current_user()['id']]);
+                    if ($take) $ins->execute([$id, $date, $k, $take, 'Added with the payoff', now_stamp(), real_user()['id']]);
                 }
             }
-            $ins->execute([$id, $date, $type, $amt, post('note'), now_stamp(), current_user()['id']]);
+            $ins->execute([$id, $date, $type, $amt, post('note'), now_stamp(), real_user()['id']]);
             if ($type === 'payoff') {
                 $db->prepare("UPDATE loans SET status = 'paid_off', closed_date = ?, updated_at = ? WHERE id = ?")
                    ->execute([$date, now_stamp(), $id]);
@@ -105,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach ($s['past'] ?? [] as $p) {
             if ($p['date'] !== post('for_due') || !$p['late_charge']) continue;
             db()->prepare("INSERT INTO entries (loan_id, entry_date, type, amount_cents, note, created_at, created_by, for_due) VALUES (?,?,'late',?,?,?,?,?)")
-                ->execute([$id, $p['charge_date'], $p['late_charge'], 'For the ' . nice_date($p['date']) . ' payment', now_stamp(), current_user()['id'], $p['date']]);
+                ->execute([$id, $p['charge_date'], $p['late_charge'], 'For the ' . nice_date($p['date']) . ' payment', now_stamp(), real_user()['id'], $p['date']]);
             flash('Late charge of ' . money($p['late_charge']) . ' added for the ' . nice_date($p['date']) . ' payment.');
         }
         redirect($self);
@@ -166,6 +166,13 @@ if (!$ro && $loan['share_token'] && empty($loan['share_code'])) {
 }
 
 $entries = load_entries($id);
+// On a lender's loan, name the admin on entries an admin added for them.
+$helpers = [];
+if ($loan['lender_id'] !== null) {
+    $st = db()->prepare('SELECT e.id, u.name FROM entries e JOIN users u ON u.id = e.created_by WHERE e.loan_id = ? AND e.created_by <> ?');
+    $st->execute([$id, (int)$loan['lender_id']]);
+    $helpers = $st->fetchAll(PDO::FETCH_KEY_PAIR);
+}
 $asOf = loan_as_of($loan);
 $c = lc_compute($loan, $entries, $asOf);
 $closed = $loan['status'] === 'paid_off';
@@ -191,6 +198,7 @@ page_head($loan['borrower'] . ' · Loan Center', true);
 ?>
 <main class="wrap">
   <p class="crumb"><a href="index.php<?= $ro ? '?lender=' . (int)$loan['lender_id'] : '' ?>">← <?= $ro ? h(loan_lender($loan)['name']) . '\'s loans' : 'All loans' ?></a><?= $ro ? ' <span class="tag tag--share">View only</span>' : '' ?></p>
+  <?php if ($ro && ($rl = active_lender($loan['lender_id']))): ?><p><?= act_as_button($rl['id'], 'Fix this loan as ' . $rl['name'], $id) ?></p><?php endif; ?>
   <div class="head">
     <h1><?= h($loan['borrower']) ?>
       <?php if ($closed): ?><span class="tag tag--done">Paid off <?= h(nice_date($loan['closed_date'])) ?></span>
@@ -303,7 +311,7 @@ page_head($loan['borrower'] . ' · Loan Center', true);
     <?php foreach ($c['rows'] as $r): ?>
       <tr>
         <td><?= h(nice_date($r['date'])) ?></td>
-        <td><?= $r['type'] === 'start' ? 'Loan funded' : h(lc_entry_label($r['type'])) ?><?= ($r['note'] && $r['type'] !== 'start') ? '<br><small class="muted">' . h($r['note']) . '</small>' : '' ?></td>
+        <td><?= $r['type'] === 'start' ? 'Loan funded' : h(lc_entry_label($r['type'])) ?><?= ($r['note'] && $r['type'] !== 'start') ? '<br><small class="muted">' . h($r['note']) . '</small>' : '' ?><?= ($r['id'] && isset($helpers[$r['id']])) ? '<br><small class="muted">Added by ' . h($helpers[$r['id']]) . '</small>' : '' ?></td>
         <td class="r"><?= money($r['amount']) ?></td>
         <td class="r"><?= $r['interest'] ? money($r['interest']) : '' ?></td>
         <td class="r"><?= ($r['to_interest'] || $r['to_fees']) ? money($r['to_interest'] + $r['to_fees']) : '' ?></td>

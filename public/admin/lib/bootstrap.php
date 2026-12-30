@@ -177,7 +177,8 @@ function lc_password_set() {
     return $a && !empty($a['hash']);
 }
 
-function current_user() {
+// The person who signed in, even while they're helping a lender.
+function real_user() {
     static $u = false;
     if ($u !== false) return $u;
     lc_session();
@@ -190,6 +191,28 @@ function current_user() {
     return $u;
 }
 
+// An admin can work inside a lender's account (as.php). Until they leave it,
+// every page treats them as that lender; returns the lender, or null.
+function acting_lender() {
+    static $l = false;
+    if ($l !== false) return $l;
+    $l = null;
+    $r = real_user();
+    if ($r && !is_lender($r) && !empty($_SESSION['as'])) {
+        $l = active_lender($_SESSION['as']);
+    }
+    return $l;
+}
+function acting_id() { $l = acting_lender(); return $l ? (int)$l['id'] : 0; }
+// Whose account the pages show: the lender being helped, or the signed-in person.
+function current_user() { return acting_lender() ?: real_user(); }
+// Name for a note's signature record: always says when an admin did it.
+function actor_name() {
+    $r = real_user();
+    $n = $r['name'] ?: 'admin';
+    return acting_id() ? "$n (site admin) for " . acting_lender()['name'] : $n;
+}
+
 function lc_logged_in() {
     lc_session();
     if (empty($_SESSION['uid'])) return false;
@@ -200,7 +223,7 @@ function lc_logged_in() {
         return false;
     }
     // A password change or removal signs out every other session of that person.
-    $u = current_user();
+    $u = real_user();
     if (!$u || (int)$u['pw_ver'] !== (int)($_SESSION['ver'] ?? -1)) {
         $_SESSION = [];
         return false;
@@ -217,8 +240,9 @@ function require_login() {
 // Invited lenders share this Loan Center but each has a private book of loans.
 // loans.lender_id is the lender's user id, or NULL for the admins' own loans.
 // Admin pages reach loans only through load_loan(), book_where() and view_where().
-// Admins can look at a lender's loans but never change them: load_loan() refuses
-// anything but a page view, and pages hide their forms when loan_readonly().
+// From their own account admins can only look at a lender's loans: load_loan()
+// refuses anything but a page view, and pages hide their forms when
+// loan_readonly(). To change them, an admin opens the lender's account (as.php).
 function is_lender($u) { return $u && ($u['role'] ?? 'admin') !== 'admin'; }
 function book_id() {
     $u = current_user();
@@ -242,6 +266,11 @@ function viewed_lender() {
     if (!($u = $st->fetch())) { http_response_code(404); lc_fail('Lender not found.'); }
     return $u;
 }
+function active_lender($id) {
+    $st = db()->prepare("SELECT * FROM users WHERE id = ? AND role = 'lender' AND active = 1");
+    $st->execute([(int)$id]);
+    return $st->fetch() ?: null;
+}
 function view_where($viewed, $col = 'lender_id') { return $viewed ? "$col = " . (int)$viewed['id'] : book_where($col); }
 function loan_readonly($loan) { return ($loan['lender_id'] === null ? null : (int)$loan['lender_id']) !== book_id(); }
 // Admin pages that lenders can't open.
@@ -264,6 +293,19 @@ function loan_lender($loan) {
 // open it (lenders never can) unless the owner has turned it off for them.
 function kpi_allowed($u) { return $u && !is_lender($u) && (!empty($u['is_owner']) || empty($u['kpi_off'])); }
 
+// Shown on every page while an admin is inside a lender's account.
+function acting_bar() {
+    $l = acting_lender();
+    if (!$l) return '';
+    return '<div class="asbar noprint"><div class="wrap asbar__in"><span>You\'re in <strong>' . h($l['name']) . '</strong>\'s account. Anything you save changes their loans.</span>'
+        . '<form method="post" action="as.php" class="inline">' . csrf_field() . '<input type="hidden" name="action" value="stop"><button class="btn btn--sm">Back to my account</button></form></div></div>';
+}
+// Button that opens a lender's account, optionally straight to one loan.
+function act_as_button($lenderId, $label, $loanId = 0) {
+    return '<form method="post" action="as.php" class="inline">' . csrf_field() . '<input type="hidden" name="action" value="start"><input type="hidden" name="user_id" value="' . (int)$lenderId . '">'
+        . ($loanId ? '<input type="hidden" name="loan" value="' . (int)$loanId . '">' : '') . '<button class="btn btn--sm">' . h($label) . '</button></form>';
+}
+
 // One top bar for the whole admin area (KPI Center, loans, settings).
 function admin_nav() {
     $u = current_user();
@@ -274,12 +316,12 @@ function admin_nav() {
     if (kpi_allowed($u)) $links['kpi-sync.php'] = 'Connections';
     if (!empty($u['is_owner'])) $links['admins.php'] = 'Admins';
     if (!is_lender($u)) $links['lenders.php'] = 'Lenders';
-    $links['password.php'] = 'Account';
+    if (!acting_id()) $links['password.php'] = 'Account';
     $group = ['loan.php' => 'index.php', 'note.php' => 'index.php', 'export.php' => 'index.php'];
     $here = $group[$here] ?? $here;
     $out = '<header class="top"><div class="wrap top__in"><a class="brand" href="' . (kpi_allowed($u) ? 'kpi.php' : 'index.php') . '"><span class="brand__mark">MB</span> ' . (is_lender($u) ? 'Loan Center' : 'Admin') . '</a><nav>';
     foreach ($links as $href => $label) $out .= '<a href="' . $href . '"' . ($href === $here ? ' class="on"' : '') . '>' . $label . '</a>';
-    return $out . '<form method="post" action="logout.php" class="inline">' . csrf_field() . '<button class="link">Sign out</button></form></nav></div></header>';
+    return $out . '<form method="post" action="logout.php" class="inline">' . csrf_field() . '<button class="link">Sign out</button></form></nav></div></header>' . acting_bar();
 }
 
 function require_owner() {
@@ -373,7 +415,7 @@ function csrf_token() {
     return $_SESSION['csrf'];
 }
 function csrf_field() {
-    return '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '">';
+    return '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="acting" value="' . acting_id() . '">';
 }
 // True when the browser says this request came from a page on this site.
 function lc_same_origin() {
@@ -384,7 +426,9 @@ function lc_same_origin() {
     $p = parse_url($src, PHP_URL_PORT);
     return ($p ? "$h:$p" : $h) === $host;
 }
-function csrf_check() {
+// $sameAccount: refuse a form left open from before switching into or out of a
+// lender's account, so nothing is saved to the wrong person's loans.
+function csrf_check($sameAccount = true) {
     lc_session();
     $t = $_POST['csrf'] ?? '';
     $tokenOk = is_string($t) && !empty($_SESSION['csrf']) && hash_equals($_SESSION['csrf'], $t);
@@ -394,6 +438,10 @@ function csrf_check() {
     if (!$tokenOk && !lc_same_origin()) {
         http_response_code(400);
         lc_fail('Your session expired. Go back, reload the page and try again.');
+    }
+    if ($sameAccount && isset($_POST['acting']) && (int)$_POST['acting'] !== acting_id()) {
+        http_response_code(409);
+        lc_fail('You switched accounts in another tab, so nothing was saved. Reload the page and check whose account you\'re in.');
     }
     if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
 }
@@ -445,7 +493,7 @@ function page_head($title, $nav = false, $assets = '') {
        . '<title>' . h($title) . '</title>'
        . '<link rel="icon" href="../images/favicon.svg" type="image/svg+xml">'
        . '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Inter:wght@400;500;600&display=swap">'
-       . '<link rel="stylesheet" href="' . $assets . 'app.css?v=4"></head><body>';
+       . '<link rel="stylesheet" href="' . $assets . 'app.css?v=5"></head><body>';
     if ($nav) {
         echo admin_nav();
         $f = flash();
@@ -589,7 +637,7 @@ function save_loan($d, $id = null) {
         'late_days', 'late_type', 'late_value', 'prepay_type', 'prepay_value', 'prepay_months'];
     $row = array_intersect_key($d, array_flip($cols)) + ['updated_at' => now_stamp()];
     if ($id === null) {
-        $row += ['created_at' => now_stamp(), 'created_by' => current_user()['id'], 'lender_id' => book_id()];
+        $row += ['created_at' => now_stamp(), 'created_by' => real_user()['id'], 'lender_id' => book_id()];
         db()->prepare('INSERT INTO loans (' . implode(', ', array_keys($row)) . ') VALUES (' . implode(',', array_fill(0, count($row), '?')) . ')')->execute(array_values($row));
         return (int)db()->lastInsertId();
     }

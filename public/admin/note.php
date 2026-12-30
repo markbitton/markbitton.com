@@ -15,7 +15,7 @@ if (isset($_GET['loan'])) {
     db()->prepare('INSERT INTO notes (loan_id, status, fields, body, created_by, created_at, updated_at) VALUES (?, \'draft\', ?, ?, ?, ?, ?)')
         ->execute([$loan['id'], json_encode(note_snapshot($loan, $f)), note_build($loan, $f), $me['id'], now_stamp(), now_stamp()]);
     $nid = db()->lastInsertId();
-    note_event($nid, 'created', 'Draft created by ' . ($me['name'] ?: 'admin'));
+    note_event($nid, 'created', 'Draft created by ' . actor_name());
     redirect('note.php?id=' . $nid);
 }
 
@@ -56,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $db->prepare('UPDATE notes SET created_by = ? WHERE id = ?')->execute([$me['id'], $note['id']]);
                 $db->prepare('UPDATE loans SET borrower_email = COALESCE(borrower_email, ?) WHERE id = ?')->execute([$f['borrower_email'], $loan['id']]);
                 $db->commit();
-                note_event($note['id'], 'sent', 'Locked for signing (fingerprint ' . substr(note_hash($body), 0, 12) . '…) and sent to ' . $f['borrower_email'] . ' by ' . ($me['name'] ?: 'admin'));
+                note_event($note['id'], 'sent', 'Locked for signing (fingerprint ' . substr(note_hash($body), 0, 12) . '…) and sent to ' . $f['borrower_email'] . ' by ' . actor_name());
                 $link = site_url('/loan/sign.php?t=' . $tok);
                 $ok = lc_mail($f['borrower_email'], 'Please sign: Promissory Note for $' . note_num(note_loan_total($loan)),
                     "Hi {$f['borrower_name']},\n\n{$f['lender_name']} has sent you a" . (!empty($f['amends']) ? 'n amended' : '') . " promissory note for \$" . note_num(note_loan_total($loan)) . " to review and sign electronically.\n\n"
@@ -74,7 +74,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $lender = null;
         foreach (note_signers($note['id']) as $s) if ($s['role'] === 'lender') $lender = $s;
         [$name, $png, $err] = note_take_signature();
-        if ($err) $errors[] = $err;
+        if (acting_id()) $errors[] = 'Only ' . acting_lender()['name'] . ' can sign as the lender. They need to sign in and do it themselves.';
+        elseif ($err) $errors[] = $err;
         elseif ($lender && !$lender['signed_at']) {
             $done = note_record_signature($lender, $name, $png, ($me['name'] ?: '') . ($me['email'] ? " <{$me['email']}>" : ''));
             flash($done ? 'Signed. Everyone has signed, and both parties were emailed a copy.' : 'Signed. Waiting on the borrower.');
@@ -94,7 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         db()->prepare('INSERT INTO notes (loan_id, status, fields, body, created_by, created_at, updated_at) VALUES (?, \'draft\', ?, ?, ?, ?, ?)')
             ->execute([$loan['id'], json_encode(note_snapshot($loan, $nf)), note_build($loan, $nf), $me['id'], now_stamp(), now_stamp()]);
         $nid = db()->lastInsertId();
-        note_event($nid, 'created', 'Amended draft created by ' . ($me['name'] ?: 'admin') . ' to replace MB-PN-' . (int)$note['id']);
+        note_event($nid, 'created', 'Amended draft created by ' . actor_name() . ' to replace MB-PN-' . (int)$note['id']);
         flash('Amended note started. It lists every advance on the loan. Review it, then send it to the borrower. The current note stays in force until this one is fully signed.');
         redirect('note.php?id=' . $nid);
     } elseif ($a === 'resend' && $note['status'] === 'out_for_signature') {
@@ -110,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($a === 'void' && $note['status'] !== 'void') {
         db()->prepare("UPDATE notes SET status = 'void', voided_at = ?, updated_at = ? WHERE id = ?")->execute([now_stamp(), now_stamp(), $note['id']]);
         db()->prepare('UPDATE signers SET token = NULL WHERE note_id = ? AND signed_at IS NULL')->execute([$note['id']]);
-        note_event($note['id'], 'void', 'Voided by ' . ($me['name'] ?: 'admin'));
+        note_event($note['id'], 'void', 'Voided by ' . actor_name());
         flash('Note voided. You can create a new one from the loan page.');
         redirect('loan.php?id=' . $loan['id']);
     }
@@ -206,6 +207,7 @@ page_head('Promissory note · ' . $loan['borrower'], true);
     <?= note_render($note, $signers) ?>
 
     <?php if ($note['status'] === 'out_for_signature'): foreach ($signers as $s): if ($s['role'] === 'lender' && !$s['signed_at']): ?>
+      <?php if (acting_id()): ?><p class="muted noprint"><?= h(acting_lender()['name']) ?> has to sign in and sign this themselves.</p><?php continue; endif; ?>
       <div class="noprint"><?= note_sign_form(csrf_field() . '<input type="hidden" name="action" value="sign_lender">', $f['lender_name']) ?></div>
     <?php endif; endforeach; endif; ?>
   <?php endif; ?>

@@ -37,7 +37,7 @@ page_head(($isInvite ? 'Join' : 'New password') . ' · Loan Center');
   <form method="post" class="card stack">
     <h1><span class="brand__mark">MB</span> <?= $isInvite ? 'Join the Loan Center' : 'Choose a new password' ?></h1>
     <p class="muted"><?= $isInvite ? 'You were invited ' . ($lender ? 'to track your own loans and borrowers' : 'as an admin') . '. You\'ll sign in with ' : 'For ' ?><strong><?= h($tok['email']) ?></strong>.</p>
-    <?php if ($lender && $isInvite): ?><p class="muted small">The site's admins can view your loans but can't change them. Other lenders can't see them.</p><?php endif; ?>
+    <?php if ($lender && $isInvite): ?><p class="muted small">The site's admins can view your loans and help fix them. Other lenders can't see them.</p><?php endif; ?>
     <?php if ($err): ?><p class="err"><?= h($err) ?></p><?php endif; ?>
     <?= csrf_field() ?>
     <?php if ($isInvite): ?><label><?= $lender ? 'Your name or company (your borrowers see this)' : 'Your name' ?><input name="name" required value="<?= h(post('name') ?: $tok['name']) ?>"></label><?php endif; ?>

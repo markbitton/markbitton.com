@@ -1,6 +1,7 @@
 <?php
 require __DIR__ . '/lib/bootstrap.php';
 require_login();
+if (acting_id()) { http_response_code(403); lc_fail('Their name, email and password can only be changed by ' . acting_lender()['name'] . '. You can send them a reset link from the Lenders page.'); }
 $me = current_user();
 $err = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

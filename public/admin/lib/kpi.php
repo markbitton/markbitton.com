@@ -351,7 +351,7 @@ function kpi_page_head($title, $active, $views) {
        . '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">'
        . '<title>' . h($title) . '</title><link rel="icon" href="../images/favicon.svg" type="image/svg+xml">'
        . '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Inter:wght@400;500;600&display=swap">'
-       . '<link rel="stylesheet" href="app.css?v=3"><link rel="stylesheet" href="kpi.css?v=3"></head>'
+       . '<link rel="stylesheet" href="app.css?v=5"><link rel="stylesheet" href="kpi.css?v=3"></head>'
        . '<body class="kpi" data-view="' . h($active) . '">' . admin_nav();
     if ($active !== 'sync') {
         echo '<div class="wrap kwrap subnav"><span class="seg">';

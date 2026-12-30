@@ -47,7 +47,8 @@ page_head(is_lender(current_user()) ? 'Loans · Loan Center' : 'Loans · Admin',
   <?php if ($viewed): ?><p class="crumb"><a href="lenders.php">← Lenders</a></p><?php endif; ?>
   <div class="head">
     <h1><?= $viewed ? h($viewed['name']) . '\'s loans <span class="tag tag--share">View only</span>' : 'Loans' ?></h1>
-    <p class="muted">Balances as of today, <?= h(nice_date($today)) ?>. <a href="export.php<?= $viewed ? '?lender=' . (int)$viewed['id'] : '' ?>">Export CSV</a><?= is_lender($me) ? '<br><small>The site\'s admins can view your loans but can\'t change them. Other lenders can\'t see them.</small>' : '' ?></p>
+    <?php if ($viewed && $viewed['active']): ?><p><?= act_as_button($viewed['id'], 'Open as ' . $viewed['name'] . ' to make changes') ?></p><?php endif; ?>
+    <p class="muted">Balances as of today, <?= h(nice_date($today)) ?>. <a href="export.php<?= $viewed ? '?lender=' . (int)$viewed['id'] : '' ?>">Export CSV</a><?= is_lender($me) ? '<br><small>The site\'s admins can view your loans and help fix them. Other lenders can\'t see them.</small>' : '' ?></p>
   </div>
 
   <?php if (($counts['active'] ?? 0) > 0): ?>
