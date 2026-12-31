@@ -422,6 +422,7 @@ function lc_borrower_invite_html($loan, $lender) {
     $who = h($loan['borrower']);
     $url = h(share_url($loan['share_token']));
     $code = h(lc_code_fmt($loan['share_code']));
+    $join = h(site_url('/loan/join.php?k=' . $loan['share_token']));
     $entry = h(site_url('/loan/'));
     $sans = 'font-family:Arial,Helvetica,sans-serif;';
     $serif = "font-family:Georgia,'Times New Roman',serif;";
@@ -429,7 +430,8 @@ function lc_borrower_invite_html($loan, $lender) {
     $rows = '<tr><td class="px" style="padding:36px 40px 8px;' . $sans . 'font-size:16px;line-height:27px;color:#0c294f;">'
         . '<p style="margin:0 0 18px;">Hi ' . $who . ',</p>'
         . '<p style="margin:0 0 28px;color:#606b7b;">You can now check your loan with ' . $name . ' any time, from your phone or computer.</p>'
-        . '<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#0c294f" style="background:#0c294f;"><a href="' . $url . '" style="display:inline-block;padding:16px 30px;' . $sans . 'font-size:15px;line-height:20px;font-weight:bold;color:#ffffff;text-decoration:none;">View my loan &rarr;</a></td></tr></table></td></tr>'
+        . '<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#0c294f" style="background:#0c294f;"><a href="' . $url . '" style="display:inline-block;padding:16px 30px;' . $sans . 'font-size:15px;line-height:20px;font-weight:bold;color:#ffffff;text-decoration:none;">View my loan &rarr;</a></td></tr></table>'
+        . '<p style="margin:20px 0 0;font-size:14px;line-height:22px;color:#606b7b;">Want to sign in any time without this link? <a href="' . $join . '" style="color:#0c294f;font-weight:bold;">Create an account</a> with this email address. It\'s optional.</p></td></tr>'
         . '<tr><td class="px" style="padding:28px 40px 12px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">'
         . $row('Current balance', 'What you owe today, including interest.')
         . $row('Payoff amount', 'What it takes to pay the loan off on a date you pick.')

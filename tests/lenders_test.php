@@ -125,6 +125,8 @@ check(strpos($last, 'Reply-To: ann@example.com') !== false, 'replies go to Ann')
 preg_match('#/loan/\?k=[a-f0-9]{48}#', $last, $m);
 $html = (string)@file_get_contents("$root/mail.txt.html");
 check(strpos($html, $m[0]) !== false && strpos($html, 'Ann Lender') !== false && stripos($html, 'Mark Bitton<') === false && strpos($html, 'CCIM') === false, "the designed email has Ann's link and name, not Mark's");
+$join = str_replace('/loan/?k=', '/loan/join.php?k=', $m[0]);
+check(strpos($html, $join) !== false && strpos($last, $join) !== false, 'both versions of the invite link to creating an account');
 check(strpos($last, 'multipart/alternative') !== false, 'the borrower email has plain and designed versions');
 $pub = (new Browser)->go($m[0]);
 check($pub[0] === 200 && strpos($pub[1], 'Loan statement from Ann Lender') !== false && strpos($pub[1], 'Mark') === false, "Ann's borrower page names Ann");
