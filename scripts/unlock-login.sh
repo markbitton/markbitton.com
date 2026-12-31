@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# One-off, read-only: which sign-in has a recent lockout. Prints counts and ages only (public log).
+# One-off: clears the single active Goal Hero sign-in lockout. Prints counts only (public log).
 set -euo pipefail
-eval "$(sed '/^say "Finding the folder/,$d' scripts/diagnose.sh)"
-D="$HOMEDIR/loan-center-data"
-for f in throttle.json throttle-reset.json throttle-borrower.json throttle-borrower-mail.json kpi-throttle.json; do
-  c=$(SOFT=1 uapi Fileman get_file_content -G --data-urlencode "dir=$D" --data-urlencode "file=$f" | jq -r '.data.content // empty')
-  [ -n "$c" ] || { echo "$f: none"; continue; }
-  echo "$f: $(jq -c '{recent: [.ip[]? | select((.last // 0) > now - 7200) | {misses: .n, last_min_ago: ((now - .last)/60|floor), lock_min_left: (((.until // 0) - now)/60|ceil)}], all_locked: ((.all.until // 0) > now), all_misses: .all.n}' <<<"$c")"
-done
-echo "goals-data files:"; SOFT=1 uapi Fileman list_files -G --data-urlencode "dir=$HOMEDIR/goals-data" | jq -r '.data[]? | "  \(.file | sub("[a-f0-9]{16,}";"[hex]")) changed \((now - (.mtime|tonumber))/60|floor) min ago"'
+eval "$(sed '/^# ---- Read-only/,$d' scripts/diagnose.sh)"
+c=$(SOFT=1 uapi Fileman get_file_content -G --data-urlencode "dir=$HOMEDIR/loan-center-data" --data-urlencode "file=throttle-borrower-login.json" | jq -r '.data.content // empty')
+echo "borrower sign-in lockouts: $([ -n "$c" ] && jq '[.ip[]? | select((.until // 0) > now)] | length' <<<"$c" || echo none)"
+KEY=$(uapi Fileman get_file_content -G --data-urlencode "dir=$HOMEDIR/goals-data" --data-urlencode "file=cron_key.txt" | jq -r '.data.content' | tr -d '[:space:]')
+echo "::add-mask::$KEY"
+F="unlock-$(openssl rand -hex 12).php"
+cleanup() { api2 Fileman fileop -d op=unlink --data-urlencode "sourcefiles=$DOCROOT/goals/$F" >/dev/null; }
+trap cleanup EXIT
+uapi Fileman save_file_content --data-urlencode "dir=$DOCROOT/goals" --data-urlencode "file=$F" --data-urlencode "content@scripts/unlock-once.php" >/dev/null
+curl -sS --max-time 30 -b humans_21909=1 -w '\nHTTP %{http_code}\n' --data-urlencode "key=$KEY" "https://$SITE_DOMAIN/goals/$F" | head -c 600
+cleanup; trap - EXIT
+echo "helper after removal: HTTP $(curl -s -o /dev/null -w '%{http_code}' -b humans_21909=1 "https://$SITE_DOMAIN/goals/$F")"
