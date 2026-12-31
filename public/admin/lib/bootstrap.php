@@ -382,11 +382,38 @@ function lc_mail($to, $subject, $body, $replyTo = '', $fromName = '', $html = ''
     return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $body, $headers, '-f' . MAIL_FROM_ADDRESS);
 }
 
-// The borrower's invite, in the look of the markbitton.com homepage. Tables and
-// inline styles because mail apps ignore most CSS; no images, so nothing is
-// blocked. An invited lender's loan carries their name, not Mark's.
+// Shared frame for designed emails, in the look of the markbitton.com homepage.
+// Tables and inline styles because mail apps ignore most CSS; no images, so
+// nothing is blocked. $lender is loan_lender() plus 'mark' => true for Mark's
+// own loans; an invited lender's emails carry their name, not Mark's.
+// $title is plain text, $gold its last words in gold, $preview the inbox
+// preview line. $rows is ready-made HTML table rows (escape what goes in it).
+function lc_email_html($lender, $title, $gold, $preview, $rows) {
+    $entry = h(site_url('/loan/'));
+    $sans = 'font-family:Arial,Helvetica,sans-serif;';
+    $serif = "font-family:Georgia,'Times New Roman',serif;";
+    $brand = !empty($lender['mark'])
+        ? '<td style="' . $serif . 'font-size:38px;line-height:42px;letter-spacing:-4px;color:#0c294f;padding-right:20px;">MB<span style="color:#c5aa51;">.</span></td>'
+            . '<td style="' . $sans . 'color:#0c294f;"><div style="font-size:14px;line-height:20px;font-weight:bold;letter-spacing:2.5px;">MARK BITTON</div><div style="font-size:10px;line-height:15px;letter-spacing:2px;color:#606b7b;">REAL ESTATE &middot; CCIM</div></td>'
+        : '<td style="' . $serif . 'font-size:24px;line-height:30px;color:#0c294f;">' . h(ucfirst($lender['name'])) . '<span style="color:#c5aa51;">.</span></td>';
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>' . h("$title $gold") . '</title>'
+        . '<style>@media (max-width:480px){.px{padding-left:24px !important;padding-right:24px !important}.h1{font-size:33px !important;line-height:38px !important}.code{font-size:24px !important}}</style></head>'
+        . '<body style="margin:0;padding:0;background:#edf3f9;">'
+        . '<div style="display:none;max-height:0;overflow:hidden;">' . h($preview) . '</div>'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#edf3f9"><tr><td align="center" style="padding:28px 12px;">'
+        . '<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #dce5ee;">'
+        . '<tr><td class="px" style="padding:24px 40px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>' . $brand . '</tr></table></td></tr>'
+        . '<tr><td class="px" bgcolor="#0c294f" style="background:#0c294f;padding:42px 40px;border-bottom:3px solid #c5aa51;">'
+        . '<div style="' . $sans . 'font-size:11px;line-height:16px;font-weight:bold;letter-spacing:2.6px;color:#c5aa51;padding-bottom:16px;">LOAN CENTER</div>'
+        . '<h1 class="h1" style="margin:0;' . $serif . 'font-weight:normal;font-size:42px;line-height:47px;letter-spacing:-1px;color:#ffffff;">' . h($title) . ' <em style="color:#c5aa51;">' . h($gold) . '</em></h1></td></tr>'
+        . $rows
+        . '</table>'
+        . '<div style="' . $sans . 'font-size:12px;line-height:18px;color:#606b7b;padding:18px 10px 0;">Sent from the <a href="' . $entry . '" style="color:#606b7b;">markbitton.com Loan Center</a></div>'
+        . '</td></tr></table></body></html>';
+}
+
+// The borrower's invite.
 function lc_borrower_invite_html($loan, $lender) {
-    $mark = empty($loan['lender_id']);
     $name = h($lender['name']);
     $who = h($loan['borrower']);
     $url = h(share_url($loan['share_token']));
@@ -394,22 +421,8 @@ function lc_borrower_invite_html($loan, $lender) {
     $entry = h(site_url('/loan/'));
     $sans = 'font-family:Arial,Helvetica,sans-serif;';
     $serif = "font-family:Georgia,'Times New Roman',serif;";
-    $brand = $mark
-        ? '<td style="' . $serif . 'font-size:38px;line-height:42px;letter-spacing:-4px;color:#0c294f;padding-right:20px;">MB<span style="color:#c5aa51;">.</span></td>'
-            . '<td style="' . $sans . 'color:#0c294f;"><div style="font-size:14px;line-height:20px;font-weight:bold;letter-spacing:2.5px;">MARK BITTON</div><div style="font-size:10px;line-height:15px;letter-spacing:2px;color:#606b7b;">REAL ESTATE &middot; CCIM</div></td>'
-        : '<td style="' . $serif . 'font-size:24px;line-height:30px;color:#0c294f;">' . h(ucfirst($lender['name'])) . '<span style="color:#c5aa51;">.</span></td>';
     $row = fn($label, $text) => '<tr><td style="' . $sans . 'border-top:1px solid #dce5ee;padding:14px 0;font-size:15px;line-height:22px;color:#606b7b;"><strong style="color:#0c294f;">' . $label . '</strong><br>' . $text . '</td></tr>';
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>Your loan is online</title>'
-        . '<style>@media (max-width:480px){.px{padding-left:24px !important;padding-right:24px !important}.h1{font-size:33px !important;line-height:38px !important}.code{font-size:24px !important}}</style></head>'
-        . '<body style="margin:0;padding:0;background:#edf3f9;">'
-        . '<div style="display:none;max-height:0;overflow:hidden;">See your balance, payoff amount and payment history any time.</div>'
-        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#edf3f9"><tr><td align="center" style="padding:28px 12px;">'
-        . '<table role="presentation" width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #dce5ee;">'
-        . '<tr><td class="px" style="padding:24px 40px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>' . $brand . '</tr></table></td></tr>'
-        . '<tr><td class="px" bgcolor="#0c294f" style="background:#0c294f;padding:42px 40px;border-bottom:3px solid #c5aa51;">'
-        . '<div style="' . $sans . 'font-size:11px;line-height:16px;font-weight:bold;letter-spacing:2.6px;color:#c5aa51;padding-bottom:16px;">LOAN CENTER</div>'
-        . '<h1 class="h1" style="margin:0;' . $serif . 'font-weight:normal;font-size:42px;line-height:47px;letter-spacing:-1px;color:#ffffff;">Your loan is <em style="color:#c5aa51;">now online</em></h1></td></tr>'
-        . '<tr><td class="px" style="padding:36px 40px 8px;' . $sans . 'font-size:16px;line-height:27px;color:#0c294f;">'
+    $rows = '<tr><td class="px" style="padding:36px 40px 8px;' . $sans . 'font-size:16px;line-height:27px;color:#0c294f;">'
         . '<p style="margin:0 0 18px;">Hi ' . $who . ',</p>'
         . '<p style="margin:0 0 28px;color:#606b7b;">You can now check your loan with ' . $name . ' any time, from your phone or computer.</p>'
         . '<table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#0c294f" style="background:#0c294f;"><a href="' . $url . '" style="display:inline-block;padding:16px 30px;' . $sans . 'font-size:15px;line-height:20px;font-weight:bold;color:#ffffff;text-decoration:none;">View my loan &rarr;</a></td></tr></table></td></tr>'
@@ -422,10 +435,8 @@ function lc_borrower_invite_html($loan, $lender) {
         . '<div style="font-size:11px;line-height:16px;font-weight:bold;letter-spacing:2.6px;color:#0c294f;">YOUR ACCESS CODE</div>'
         . '<div class="code" style="' . $serif . 'font-size:30px;line-height:44px;letter-spacing:3px;color:#0c294f;white-space:nowrap;">' . $code . '</div>'
         . 'Lost this email? Enter the code at <a href="' . $entry . '" style="color:#0c294f;">markbitton.com/loan</a>.</td></tr></table></td></tr>'
-        . '<tr><td class="px" style="border-top:1px solid #dce5ee;padding:24px 40px 28px;' . $sans . 'font-size:14px;line-height:22px;color:#606b7b;">Please keep this link and code private: anyone who has them can see your loan. Questions? Just reply to this email.<br><br><strong style="color:#0c294f;">' . h(ucfirst($lender['name'])) . '</strong></td></tr>'
-        . '</table>'
-        . '<div style="' . $sans . 'font-size:12px;line-height:18px;color:#606b7b;padding:18px 10px 0;">Sent from the <a href="' . $entry . '" style="color:#606b7b;">markbitton.com Loan Center</a></div>'
-        . '</td></tr></table></body></html>';
+        . '<tr><td class="px" style="border-top:1px solid #dce5ee;padding:24px 40px 28px;' . $sans . 'font-size:14px;line-height:22px;color:#606b7b;">Please keep this link and code private: anyone who has them can see your loan. Questions? Just reply to this email.<br><br><strong style="color:#0c294f;">' . h(ucfirst($lender['name'])) . '</strong></td></tr>';
+    return lc_email_html($lender + ['mark' => empty($loan['lender_id'])], 'Your loan is', 'now online', 'See your balance, payoff amount and payment history any time.', $rows);
 }
 
 // Login throttling: 5 misses from one address locks it for 15 minutes;
