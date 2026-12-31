@@ -501,7 +501,7 @@ function page_head($title, $nav = false, $assets = '') {
     }
 }
 function page_foot($assets = '') {
-    echo '<script src="' . $assets . 'app.js?v=3"></script></body></html>';
+    echo '<script src="' . $assets . 'app.js?v=4"></script></body></html>';
 }
 
 function load_loan($id) {
@@ -648,7 +648,8 @@ function save_loan($d, $id = null) {
 function loan_form_fields($v, $new = false) {
     $sel = function ($opts, $cur) {
         $o = '';
-        foreach ($opts as $k => $label) $o .= '<option value="' . h($k) . '"' . ($k === $cur ? ' selected' : '') . '>' . h($label) . '</option>';
+        // Compare as text: PHP turns the '30360' key into a number.
+        foreach ($opts as $k => $label) $o .= '<option value="' . h($k) . '"' . ((string)$k === (string)$cur ? ' selected' : '') . '>' . h($label) . '</option>';
         return $o;
     };
     $cents = function ($k, $posted) use ($v) { return !empty($v[$k]) ? number_format($v[$k] / 100, 2, '.', '') : ($v[$posted] ?? ''); };

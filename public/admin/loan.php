@@ -222,6 +222,7 @@ page_head($loan['borrower'] . ' · Loan Center', true);
     $pn = $st->fetch();
   ?>
   <div class="sharerow notebar">
+    <?php if (!$ro): ?><a class="btn btn--sm btn--ghost" href="#edit" data-open>Edit loan</a><?php endif; ?>
     <?php if (!$pn && $ro): ?>
       <span class="muted small">No promissory note yet.</span>
     <?php elseif (!$pn): ?>
@@ -367,7 +368,7 @@ page_head($loan['borrower'] . ' · Loan Center', true);
   <?php if ($loan['notes']): ?><div class="card"><h3>Notes</h3><p><?= nl2br(h($loan['notes'])) ?></p></div><?php endif; ?>
 
   <?php if (!$ro): ?>
-  <details class="card" <?= $editForm ? 'open' : '' ?>>
+  <details class="card" id="edit" <?= $editForm ? 'open' : '' ?>>
     <summary><strong>Edit loan details</strong></summary>
     <form method="post" action="<?= h($self) ?>" class="stack">
       <?= csrf_field() ?><input type="hidden" name="action" value="edit">

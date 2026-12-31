@@ -148,7 +148,8 @@ check(strpos(go('/admin/index.php')[1], $lone === 2 ? '2 payments late' : 'Payme
 check(count(explode("\n", trim(go("/admin/loan.php?id=$lid&schedule=csv")[1]))) === 61, 'schedule download');
 check(go('/admin/export.php')[0] === 200, 'export');
 
-// Editing keeps the terms.
+// Editing keeps the terms, starting with what the form itself shows.
+check(preg_match('/<option value="30360" selected>/', $body) === 1, 'the edit form shows the loan\'s own day count');
 $row = $db->query("SELECT * FROM loans WHERE id = $lid")->fetch(PDO::FETCH_ASSOC);
 $edit = ['action' => 'edit', 'term_months' => '', 'maturity_date' => $row['maturity_date']] + $new;
 go("/admin/loan.php?id=$lid", $edit);

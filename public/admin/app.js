@@ -136,3 +136,9 @@
     sync(); preview();
   });
 })();
+(function () {
+  // "Edit loan" at the top opens the edit form further down.
+  document.querySelectorAll('[data-open]').forEach(function (a) {
+    a.addEventListener('click', function () { var d = document.querySelector(a.getAttribute('href')); if (d) d.open = true; });
+  });
+})();
