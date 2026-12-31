@@ -123,9 +123,13 @@ $last = substr(mails(), strrpos(mails(), 'To: bor@example.com'));
 check(strpos($last, 'Your loan with Ann Lender') !== false && strpos($last, 'Mark Bitton') === false, "Ann's borrower email is from Ann");
 check(strpos($last, 'Reply-To: ann@example.com') !== false, 'replies go to Ann');
 preg_match('#/loan/\?k=[a-f0-9]{48}#', $last, $m);
+$html = (string)@file_get_contents("$root/mail.txt.html");
+check(strpos($html, $m[0]) !== false && strpos($html, 'Ann Lender') !== false && stripos($html, 'Mark Bitton<') === false && strpos($html, 'CCIM') === false, "the designed email has Ann's link and name, not Mark's");
+check(strpos($last, 'multipart/alternative') !== false, 'the borrower email has plain and designed versions');
 $pub = (new Browser)->go($m[0]);
 check($pub[0] === 200 && strpos($pub[1], 'Loan statement from Ann Lender') !== false && strpos($pub[1], 'Mark') === false, "Ann's borrower page names Ann");
 $owner->go("/admin/loan.php?id=$own", ['action' => 'invite_borrower', 'borrower_email' => 'hb@example.com']);
+check(strpos((string)@file_get_contents("$root/mail.txt.html"), 'MARK BITTON') !== false, "house borrower email carries Mark's brand");
 preg_match_all('#/loan/\?k=[a-f0-9]{48}#', mails(), $m);
 check(strpos((new Browser)->go(end($m[0]))[1], 'Loan statement from Mark Bitton') !== false, 'house borrower page still names Mark Bitton');
 

@@ -139,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 . "Open your loan:\n" . share_url($loan['share_token']) . "\n\n"
                 . "Or go to markbitton.com, click \"Loan Center\" at the bottom of the page, and enter your access code: " . lc_code_fmt($loan['share_code']) . "\n\n"
                 . "Please keep this link and code private. Questions? Just reply to this email.\n\n{$lender['name']}\n",
-                current_user()['email'] ?? '', $lender['from']);
+                current_user()['email'] ?? '', $lender['from'], lc_borrower_invite_html($loan, $lender));
             db()->prepare('UPDATE loans SET share_token = ?, share_code = ?, borrower_email = ?, invited_at = ?, updated_at = ? WHERE id = ?')
                 ->execute([$loan['share_token'], $loan['share_code'], $to, $ok ? now_stamp() : $loan['invited_at'], now_stamp(), $id]);
             flash($ok ? "Invite emailed to $to." : "Couldn't send the email from the server. Copy the link and code below and send them yourself.", $ok ? 'ok' : 'warn');
