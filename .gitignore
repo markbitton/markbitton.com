@@ -1,5 +1,5 @@
 *.sqlite
 public/admin/data/*.json
 .DS_Store
-public/admin/data/sessions/
+public/admin/data/sessions*/
 public/goals/lib/vendor/

@@ -3,6 +3,7 @@ require __DIR__ . '/config.php';
 require __DIR__ . '/interest.php';
 require __DIR__ . '/schedule.php';
 require __DIR__ . '/notes.php';
+require __DIR__ . '/borrowers.php';
 
 // ---------- Security headers ----------
 header('X-Frame-Options: DENY');
@@ -120,6 +121,7 @@ function db() {
         created_at TEXT NOT NULL
     )');
     lc_notes_schema($pdo);
+    lc_borrowers_schema($pdo);
     // The single-password setup from the first version becomes the owner account.
     if (!(int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn()) {
         $a = lc_json_read('auth.json');
@@ -148,19 +150,21 @@ function lc_json_write($name, $data) {
 // ---------- Session & auth ----------
 function lc_session() {
     if (session_status() === PHP_SESSION_ACTIVE) return;
-    session_name('mb_admin');
+    // Borrower pages have their own cookie and session folder, apart from the admin's.
+    $pub = defined('LC_PUBLIC');
+    session_name($pub ? 'mb_loan' : 'mb_admin');
     session_set_cookie_params([
         'lifetime' => 0,
-        'path' => '/admin/',
+        'path' => $pub ? '/loan/' : '/admin/',
         'secure' => lc_is_https(),
         'httponly' => true,
-        'samesite' => 'Strict',
+        'samesite' => $pub ? 'Lax' : 'Strict', // Lax: stay signed in when opening a link from an email
     ]);
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
     // Keep sessions in the private data folder: shared hosting cleans its
     // common session folder on its own schedule, which signs people out early.
-    $dir = lc_dir() . '/sessions';
+    $dir = lc_dir() . ($pub ? '/sessions-loan' : '/sessions');
     if (!is_dir($dir)) @mkdir($dir, 0700, true);
     if (is_dir($dir) && is_writable($dir)) {
         session_save_path($dir);
@@ -497,7 +501,7 @@ function csrf_check($sameAccount = true) {
     lc_session();
     $t = $_POST['csrf'] ?? '';
     $tokenOk = is_string($t) && !empty($_SESSION['csrf']) && hash_equals($_SESSION['csrf'], $t);
-    // The session cookie is SameSite=Strict, so a form posted from this site's
+    // The session cookie is SameSite (Strict or Lax), so a form posted from this site's
     // own pages is accepted even if the page's token went stale (e.g. after
     // signing in again in another tab). Posts from other sites are refused.
     if (!$tokenOk && !lc_same_origin()) {
@@ -558,7 +562,7 @@ function page_head($title, $nav = false, $assets = '') {
        . '<title>' . h($title) . '</title>'
        . '<link rel="icon" href="../images/favicon.svg" type="image/svg+xml">'
        . '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Inter:wght@400;500;600&display=swap">'
-       . '<link rel="stylesheet" href="' . $assets . 'app.css?v=5"></head><body>';
+       . '<link rel="stylesheet" href="' . $assets . 'app.css?v=6"></head><body>';
     if ($nav) {
         echo admin_nav();
         $f = flash();

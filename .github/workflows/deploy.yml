@@ -38,6 +38,7 @@ jobs:
           php tests/goals_test.php
           php tests/kpi_test.php
           php tests/lenders_test.php
+          php tests/borrowers_test.php
           php tests/schedule_test.php
 
       - name: Check the cPanel secrets are set

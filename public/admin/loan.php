@@ -146,8 +146,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect($self);
         }
     } elseif ($action === 'share_off') {
-        db()->prepare('UPDATE loans SET share_token = NULL, share_code = NULL, updated_at = ? WHERE id = ?')->execute([now_stamp(), $id]);
-        flash('Borrower link turned off.');
+        db()->prepare('UPDATE loans SET share_token = NULL, share_code = NULL, invited_at = NULL, updated_at = ? WHERE id = ?')->execute([now_stamp(), $id]);
+        flash('Borrower access turned off.');
         redirect($self);
     } elseif ($action === 'delete_loan') {
         if (post('confirm') === 'DELETE') {
@@ -348,13 +348,16 @@ page_head($loan['borrower'] . ' · Loan Center', true);
         <a class="btn btn--sm btn--ghost" href="<?= h(share_url($loan['share_token'])) ?>" target="_blank" rel="noopener">Open</a>
       </div>
       <p class="small">Or they can go to <strong>markbitton.com</strong>, click <em>Loan Center</em>, and enter access code <strong class="code"><?= h(lc_code_fmt($loan['share_code'])) ?></strong>.</p>
+      <p class="small"><?php if ($accts = loan_borrower_accounts($id)): ?>Borrower account<?= count($accts) > 1 ? 's' : '' ?>: <?= implode(', ', array_map(function ($a) {
+          return '<strong>' . h($a['email']) . '</strong> <span class="muted">(last sign-in ' . h(nice_date(substr((string)$a['last_login'], 0, 10))) . ')</span>'; }, $accts)) ?>.
+        <?php else: ?><span class="muted">They can also create their own account from the invite and sign in. No one has yet.</span><?php endif; ?></p>
       <?= invite_form($self, $loan) ?>
       <div class="sharerow">
-        <form method="post" action="<?= h($self) ?>" class="inline" data-confirm="Make a new link and code? The current ones will stop working.">
+        <form method="post" action="<?= h($self) ?>" class="inline" data-confirm="Make a new link and code? The current ones will stop working. An account on the invited email address keeps access; accounts that used the old link or code lose it.">
           <?= csrf_field() ?><input type="hidden" name="action" value="share_on"><button class="link">Make a new link</button>
         </form>
-        <form method="post" action="<?= h($self) ?>" class="inline" data-confirm="Turn off the borrower link?">
-          <?= csrf_field() ?><input type="hidden" name="action" value="share_off"><button class="link danger">Turn off link</button>
+        <form method="post" action="<?= h($self) ?>" class="inline" data-confirm="Turn off the borrower's access? The link and code stop working, and the loan disappears from their account.">
+          <?= csrf_field() ?><input type="hidden" name="action" value="share_off"><button class="link danger">Turn off access</button>
         </form>
       </div>
     <?php else: ?>

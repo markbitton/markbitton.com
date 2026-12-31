@@ -177,3 +177,14 @@ h2 a.small { font-family: var(--sans); margin-left: 8px; }
 .asbar { background: #f2c66d; color: #1a1405; }
 .asbar__in { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding-top: 8px; padding-bottom: 8px; }
 .asbar .btn { background: #1a1405; color: #f7e3b5; }
+
+/* Borrower accounts */
+.entry { padding-top: 6vh; }
+.flash--info { background: rgba(212,167,90,.1); color: var(--text); }
+.flash--info .link { color: var(--gold-2); }
+.loancard { display: flex; flex-wrap: wrap; gap: 10px 32px; align-items: center; color: var(--text); }
+.loancard:hover { border-color: var(--gold); text-decoration: none; }
+.loancard > span:first-child { flex: 1 1 240px; }
+.loancard > span > strong { font-size: 1.1rem; }
+.loancard small { display: block; }
+.loancard__n strong { font: 500 1.25rem var(--serif); font-variant-numeric: tabular-nums; }
